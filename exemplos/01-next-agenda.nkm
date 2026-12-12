@@ -1,0 +1,44 @@
+modeloLogico
+titulo "NExT Agenda"
+tema default
+notacao both
+dialeto postgresql
+
+// Nível 1: um para muitos (1:N), campos opcionais e atributo derivado
+
+tabela Pessoa [pos: 260, 200] {
+  id_pessoa: int [pk, not null]
+  nome: varchar(100) [not null]
+  apelido: varchar(50)
+  data_nascimento: date
+}
+
+// Atributo multivalorado no conceitual vira tabela no lógico
+tabela Email [pos: 760, 100] {
+  id_email: int [pk, not null]
+  id_pessoa: int [fk -> Pessoa.id_pessoa, not null]
+  endereco: varchar(150) [not null]
+}
+
+tabela Telefone [pos: 760, 320] {
+  id_telefone: int [pk, not null]
+  id_pessoa: int [fk -> Pessoa.id_pessoa, not null]
+  numero: varchar(20) [not null]
+  tipo: varchar(20) [not null]
+}
+
+Pessoa ||..o{ Email : "possui"
+Pessoa ||..o{ Telefone : "possui"
+
+// Atributo derivado: calculado na consulta, nunca armazenado
+visao vw_pessoa_idade [pos: 260, 460] {
+  id_pessoa: int
+  nome: varchar(100)
+  idade: int
+  as: "SELECT id_pessoa, nome, EXTRACT(YEAR FROM AGE(CURRENT_DATE, data_nascimento))::int AS idade FROM Pessoa"
+}
+
+Pessoa ..> vw_pessoa_idade
+
+nota N1 "tipo: celular, casa ou trabalho" [pos: 760, 480]
+N1 .. Telefone

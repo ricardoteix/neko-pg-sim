@@ -1,0 +1,297 @@
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const base64url = (dsl: string) => Buffer.from(dsl).toString("base64url");
+const editor = (page: Page) => page.getByLabel("Editor de SQL");
+const result = (page: Page) => page.getByRole("tabpanel", { name: "Resultado" });
+const dialog = (page: Page) => page.getByRole("dialog");
+const ready = (page: Page) => expect(page.getByRole("button", { name: "Executar" })).toBeEnabled();
+
+async function openExample(page: Page, name = "Agenda") {
+  await page.goto("/");
+  await page.getByRole("button", { name: new RegExp(name) }).click();
+  await ready(page);
+}
+
+/** Digita como uma pessoa. O `fill` às vezes insere o texto antes de o CodeMirror registrar a seleção. */
+async function write(page: Page, sql: string) {
+  await editor(page).focus();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(sql);
+}
+
+async function run(page: Page, sql: string) {
+  await write(page, sql);
+  await page.getByRole("button", { name: "Executar" }).click();
+  await ready(page);
+}
+
+async function importModel(page: Page, dsl: string, empty = false) {
+  await page.goto("/");
+  await page.getByLabel("Ou cole o código").fill(dsl);
+  if (empty) await page.getByLabel("Começar com tabelas vazias").check();
+  await page.getByRole("button", { name: "Criar banco" }).click();
+}
+
+test("primeira consulta, erro, alteração, recarregar e restaurar", async ({ page }) => {
+  await openExample(page);
+  await expect(page.getByRole("complementary", { name: "Enunciado" })).toContainText("Quem não tem nenhum e-mail");
+
+  await page.getByRole("button", { name: "Executar" }).click(); // a consulta inicial já vem escrita
+  await expect(result(page)).toContainText("6 linhas");
+  await expect(result(page).getByRole("cell", { name: "Ana Souza" })).toBeVisible();
+
+  await run(page, "SELECT * FROM Pessoas");
+  await expect(result(page).getByRole("alert")).toContainText("Você quis dizer Pessoa?");
+  await expect(page.locator(".cm-sql-error")).toHaveText("Pessoas");
+  await expect(result(page).locator("pre")).toBeHidden();
+
+  await run(page, "UPDATE Pessoa SET nome = 'Ana Maria' WHERE id_pessoa = 1; DELETE FROM Telefone WHERE id_telefone = 7; INSERT INTO Pessoa VALUES (7, 'Gil', NULL, NULL);");
+  await expect(result(page).getByRole("row", { name: /~ alterada/ })).toContainText("Ana Souza → Ana Maria");
+  await expect(result(page).getByRole("row", { name: /− excluída/ })).toContainText("3000-0006");
+  await expect(result(page).getByRole("row", { name: /\+ inserida/ })).toContainText("Gil");
+
+  await page.waitForTimeout(500);
+  await page.reload();
+  await ready(page);
+  await expect(editor(page)).toContainText("Ana Maria");
+  await page.getByRole("button", { name: "Ver dados de Pessoa", exact: true }).click();
+  const data = page.getByRole("tabpanel", { name: "Dados da tabela" });
+  await expect(data).toContainText("SELECT * FROM Pessoa ORDER BY id_pessoa LIMIT 500;");
+  await expect(data.getByRole("cell", { name: "Ana Maria" })).toBeVisible();
+
+  await run(page, "DROP TABLE Telefone");
+  await expect(page.getByRole("button", { name: "Ver dados de Telefone" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Restaurar dados" }).click();
+  await dialog(page).getByRole("button", { name: "Restaurar dados" }).click();
+  await expect(result(page)).toContainText("Dados restaurados");
+  await expect(page.getByRole("button", { name: "Ver dados de Telefone" })).toBeVisible();
+  await expect(editor(page)).toContainText("DROP TABLE Telefone");
+  await run(page, "SELECT nome FROM Pessoa WHERE id_pessoa = 1");
+  await expect(result(page).getByRole("cell", { name: "Ana Souza" })).toBeVisible();
+});
+
+test("um erro desfaz a execução inteira e avisa", async ({ page }) => {
+  await openExample(page);
+  await run(page, "INSERT INTO Pessoa VALUES (50, 'Nova', NULL, NULL);\nINSERT INTO Telefone VALUES (90, 99, '1', 'casa');");
+  await expect(result(page).getByRole("alert")).toContainText("Nada foi alterado: quando um comando falha");
+  await run(page, "SELECT * FROM Pessoa WHERE id_pessoa = 50");
+  await expect(result(page)).toContainText("0 linhas");
+});
+
+test("executa só a seleção e marca o erro no lugar certo", async ({ page }) => {
+  await openExample(page);
+  await write(page, "SELECT 1;\nSELECT 2;\nSELECT nme FROM Pessoa;");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Shift+Home");
+  await page.keyboard.press("Control+Enter");
+  await expect(result(page).getByRole("alert")).toContainText("nme");
+  await expect(page.locator(".cm-sql-error")).toHaveText("nme");
+});
+
+test("pede confirmação para DELETE sem WHERE", async ({ page }) => {
+  await openExample(page);
+  await write(page, "DELETE FROM Telefone -- WHERE id_telefone = 1");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await expect(dialog(page)).toContainText("todas as linhas de Telefone");
+  await dialog(page).getByRole("button", { name: "Cancelar" }).click();
+  await run(page, "SELECT * FROM Telefone");
+  await expect(result(page)).toContainText("7 linhas");
+  await write(page, "DELETE FROM Telefone");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await dialog(page).getByRole("button", { name: "Apagar todas" }).click();
+  await expect(result(page)).toContainText("7 linhas excluídas");
+});
+
+test("mostra e encerra a transação aberta", async ({ page }) => {
+  await openExample(page);
+  await run(page, "BEGIN; DELETE FROM Telefone WHERE id_telefone = 1;");
+  await expect(page.getByText("Transação aberta")).toBeVisible();
+  await run(page, "SELEC");
+  await expect(page.getByText("Transação com erro")).toBeVisible();
+  await page.getByRole("button", { name: "Desfazer (ROLLBACK)" }).click();
+  await expect(page.getByText("Transação com erro")).toBeHidden();
+  await run(page, "SELECT * FROM Telefone");
+  await expect(result(page)).toContainText("7 linhas");
+});
+
+test("interrompe consultas sem fim e mantém os dados", async ({ page }) => {
+  const endless = "WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r) SELECT COUNT(*) FROM r";
+  await openExample(page);
+  await run(page, "INSERT INTO Pessoa VALUES (8, 'Fica', NULL, NULL)");
+  await run(page, endless);
+  await expect(result(page)).toContainText("demorou mais de 10 segundos");
+  await write(page, endless);
+  await page.getByRole("button", { name: "Executar" }).click();
+  await page.getByRole("button", { name: "Interromper" }).click();
+  await expect(result(page)).toContainText("Execução interrompida");
+  await expect(editor(page)).toContainText("RECURSIVE");
+  await run(page, "SELECT nome FROM Pessoa WHERE id_pessoa = 8");
+  await expect(result(page).getByRole("cell", { name: "Fica" })).toBeVisible();
+});
+
+test("abre modelo por link e protege o trabalho atual", async ({ page }) => {
+  const dsl = 'modeloLogico\ntitulo "Coração"\ntabela Ação {\n  id: int [pk, not null]\n  título: varchar(40) [not null]\n}';
+  await page.goto(`/#/open?in=${base64url(dsl)}`);
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Coração");
+  expect(new URL(page.url()).hash).toBe("");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await expect(result(page)).toContainText("10 linhas");
+
+  await run(page, "SELECT 'meu trabalho'");
+  const other = base64url("modeloLogico\ntitulo \"Outro\"\ntabela B {\n  id: int [pk]\n}");
+  await page.evaluate((value) => (location.hash = `#/open?in=${value}`), other);
+  await dialog(page).getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByRole("banner")).toContainText("Coração");
+  await expect(editor(page)).toContainText("meu trabalho");
+  await page.evaluate((value) => (location.hash = `#/open?in=${value}`), other);
+  await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
+  await expect(page.getByRole("banner")).toContainText("Outro");
+  await ready(page);
+  await expect.poll(() => page.evaluate(async () => (await indexedDB.databases()).length)).toBe(1); // o anterior foi apagado
+});
+
+test("recusa link danificado sem perder nada", async ({ page }) => {
+  await page.goto("/#/open?in=abcde");
+  await expect(dialog(page).getByRole("alert")).toContainText("incompleto ou danificado");
+  await expect(page.getByRole("button", { name: "Voltar ao meu trabalho" })).toBeHidden();
+});
+
+test("importa arquivo conceitual, com avisos e tabelas vazias", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Arquivo .nkm").setInputFiles({
+    name: "loja.nkm",
+    mimeType: "text/plain",
+    buffer: Buffer.from("chenER\nentidade Cliente {\n  id chave\n  nome\n}\nentidade Pedido {\n  numero chave\n}\nrelacionamento Faz\nCliente -- Faz : (0, N)\nFaz -- Pedido : (1, 1)")
+  });
+  await expect(page.getByLabel("Ou cole o código")).toHaveValue(/chenER/);
+  await page.getByLabel("Começar com tabelas vazias").check();
+  await page.getByRole("button", { name: "Criar banco" }).click();
+  await ready(page);
+  await expect(page.getByText("convertido para o modelo lógico")).toBeVisible();
+  await page.getByRole("button", { name: "Ver dados de Cliente" }).click();
+  await expect(page.getByText("Esta tabela está vazia.")).toBeVisible();
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  await expect(page.getByRole("img", { name: /Cliente, Pedido/ })).toBeVisible();
+});
+
+test("modelo com problema não altera o trabalho atual", async ({ page }) => {
+  await openExample(page);
+  const tryModel = async (dsl: string) => {
+    if (!(await page.getByLabel("Ou cole o código").isVisible())) await page.getByRole("button", { name: "Abrir modelo" }).click();
+    await page.getByLabel("Ou cole o código").fill(dsl);
+    await page.getByRole("button", { name: "Criar banco" }).click();
+    return dialog(page).getByRole("alert");
+  };
+  await expect(await tryModel("modeloLogico\ntabela A {\n  id: int [pk]\n}\n???")).toContainText("linha 5");
+  const badType = await tryModel("modeloLogico\ntabela A {\n  id: int [pk]\n  cor: matiz\n}");
+  await page.getByRole("button", { name: "Trocar modelo" }).click(); // só o banco sabe quais tipos existem
+  await expect(badType).toContainText("O tipo matiz, usado em A.cor");
+  await page.getByRole("button", { name: "Voltar ao meu trabalho" }).click();
+  await run(page, "SELECT * FROM Pessoa");
+  await expect(result(page)).toContainText("6 linhas");
+});
+
+test("HTML em dados e modelos aparece como texto", async ({ page }) => {
+  const attack = "<img src=x onerror=window.hacked=1>";
+  await importModel(
+    page,
+    `modeloLogico\ntitulo "${attack}"\ntabela A {\n  id: int [pk, not null]\n  "${attack}": text\n}\nnota N1 "<script>window.hacked=1</script>"\nN1 .. A`
+  );
+  await ready(page);
+  await run(page, `SELECT '${attack}' AS "${attack}"`);
+  await expect(result(page).getByRole("cell", { name: attack })).toBeVisible();
+  await expect(page.getByRole("banner")).toContainText(attack);
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  const image = page.getByRole("img", { name: /Diagrama lógico/ });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => (window as { hacked?: number }).hacked)).toBeUndefined();
+});
+
+test("segunda aba não abre o banco", async ({ page, context }) => {
+  await openExample(page);
+  const second = await context.newPage();
+  await second.goto("/");
+  await expect(second.getByRole("alert")).toContainText("já está aberto em outra aba");
+  await page.close();
+  await second.getByRole("button", { name: "Tentar de novo" }).click();
+  await ready(second);
+  await expect(second.getByRole("banner")).toContainText("NExT Agenda");
+});
+
+test("recria o banco quando o navegador o apagou", async ({ page }) => {
+  await openExample(page);
+  await run(page, "SELECT 'guardado'");
+  await page.waitForTimeout(500);
+  // Sai da página para soltar o banco e o apaga, como faria uma limpeza do navegador
+  await page.goto("/icon.png");
+  await page.evaluate(async () => {
+    for (const { name } of await indexedDB.databases()) {
+      await new Promise((done) => (indexedDB.deleteDatabase(name!).onsuccess = done));
+    }
+  });
+  await page.goto("/");
+  await dialog(page).getByRole("button", { name: "Recriar banco" }).click();
+  await ready(page);
+  await expect(editor(page)).toContainText("guardado");
+  await run(page, "SELECT * FROM Pessoa");
+  await expect(result(page)).toContainText("6 linhas");
+});
+
+test("funciona sem armazenamento, com aviso", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "indexedDB", { value: { open: () => { throw new Error("bloqueado"); } } });
+  });
+  await openExample(page);
+  await expect(page.getByText("o trabalho será perdido ao fechar")).toBeVisible();
+  await run(page, "INSERT INTO Pessoa VALUES (9, 'Z', NULL, NULL); SELECT * FROM Pessoa");
+  await expect(result(page)).toContainText("7 linhas");
+  await write(page, "SELECT COUNT(*) FROM generate_series(1, 100000000000)");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await page.getByRole("button", { name: "Interromper" }).click();
+  await expect(result(page)).toContainText("voltou ao estado inicial");
+});
+
+test("baixa o SQL do editor", async ({ page }) => {
+  await openExample(page);
+  await write(page, "SELECT 'ação';");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar SQL" }).click()]);
+  expect(download.suggestedFilename()).toBe("meu-sql.sql");
+  expect(readFileSync((await download.path())!, "utf8")).toBe("SELECT 'ação';");
+});
+
+test("não envia nada do aluno pela rede", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    const local = request.url().startsWith("http://localhost:4173/") || /^(blob|data):/.test(request.url());
+    if (!local || request.method() !== "GET" || request.postData()) sent.push(request.url());
+    if (/SEGREDO/i.test(decodeURIComponent(request.url()))) sent.push(request.url());
+  });
+  await importModel(page, 'modeloLogico\ntitulo "Segredo"\ntabela Segredo {\n  id: int [pk, not null]\n}');
+  await ready(page);
+  await run(page, "SELECT 'SEGREDO' FROM Segredo");
+  await expect(result(page)).toContainText("10 linhas");
+  expect(sent).toEqual([]);
+});
+
+test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
+  const check = async () => {
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(" | ")}`)).toEqual([]);
+  };
+  await page.goto("/");
+  await expect(dialog(page)).toBeVisible();
+  await check();
+  await page.getByRole("button", { name: /Agenda/ }).click();
+  await ready(page);
+  await page.locator(".schema summary").first().click();
+  await run(page, "UPDATE Pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM Email WHERE id_email = 1; SELECT * FROM Pessoa; SELECT 1 + 'a'");
+  await check();
+  await run(page, "BEGIN; UPDATE Pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM Email WHERE id_email = 1; SELECT * FROM Pessoa");
+  await check();
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  await check();
+});

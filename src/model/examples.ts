@@ -1,0 +1,50 @@
+import agendaDsl from "../../exemplos/01-next-agenda.nkm?raw";
+import agendaSeed from "../../exemplos/01-next-agenda.seed.sql?raw";
+import marketplaceDsl from "../../exemplos/02-next-marketplace.nkm?raw";
+import marketplaceSeed from "../../exemplos/02-next-marketplace.seed.sql?raw";
+import logisticaDsl from "../../exemplos/03-next-logistica.nkm?raw";
+import logisticaSeed from "../../exemplos/03-next-logistica.seed.sql?raw";
+import minimundos from "../../exemplos/minimundos.md?raw";
+import { parseBriefs, type Brief } from "./briefs";
+
+export interface Example {
+  id: string;
+  level: number;
+  topics: string;
+  dsl: string;
+  seed: string;
+  brief: Brief;
+  firstQuery: string;
+}
+
+const briefs = parseBriefs(minimundos);
+
+export const EXAMPLES: Example[] = [
+  {
+    id: "agenda",
+    level: 1,
+    topics: "Primeiras consultas, NULL e JOIN",
+    dsl: agendaDsl,
+    seed: agendaSeed,
+    brief: briefs[0],
+    firstQuery: "SELECT * FROM Pessoa;"
+  },
+  {
+    id: "marketplace",
+    level: 2,
+    topics: "N:M, GROUP BY e LEFT JOIN",
+    dsl: marketplaceDsl,
+    seed: marketplaceSeed,
+    brief: briefs[1],
+    firstQuery: "SELECT nome, preco FROM Produto;"
+  },
+  {
+    id: "logistica",
+    level: 3,
+    topics: "Especialização, FK composta e datas",
+    dsl: logisticaDsl,
+    seed: logisticaSeed,
+    brief: briefs[2],
+    firstQuery: "SELECT * FROM Rota;"
+  }
+];

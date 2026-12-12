@@ -1,0 +1,125 @@
+modeloLogico
+titulo "NExT Marketplace"
+tema default
+notacao both
+dialeto postgresql
+
+// Nível 2: N:M, entidade fraca, autorrelacionamento e agregações
+
+// ---------- Área 1: Pessoas ----------
+
+tabela Departamento [pos: 200, 160] {
+  id_departamento: int [pk, not null]
+  nome: varchar(60) [not null, unique]
+}
+
+tabela Funcao [pos: 200, 380] {
+  id_funcao: int [pk, not null]
+  nome: varchar(60) [not null, unique]
+}
+
+tabela Colaborador [pos: 660, 270] {
+  id_colaborador: int [pk, not null]
+  nome: varchar(100) [not null]
+  email: varchar(150) [not null, unique]
+  data_admissao: date [not null]
+  salario: decimal(10,2) [not null]
+  id_departamento: int [fk -> Departamento.id_departamento, not null]
+  id_funcao: int [fk -> Funcao.id_funcao, not null]
+  id_supervisor: int [fk -> Colaborador.id_colaborador]
+}
+
+tabela Formacao [pos: 1640, 140] {
+  id_formacao: int [pk, not null]
+  nome: varchar(100) [not null]
+  nivel: varchar(30) [not null]
+}
+
+// Tabela associativa (N:M) com atributo próprio
+tabela ColaboradorFormacao [pos: 1180, 140] {
+  id_colaborador: int [pk, fk -> Colaborador.id_colaborador, not null]
+  id_formacao: int [pk, fk -> Formacao.id_formacao, not null]
+  ano_conclusao: int [not null]
+}
+
+// Entidade fraca: a chave inclui a chave do colaborador
+tabela Dependente [pos: 1180, 390] {
+  id_colaborador: int [pk, fk -> Colaborador.id_colaborador, not null]
+  num_dependente: int [pk, not null]
+  nome: varchar(100) [not null]
+  data_nascimento: date [not null]
+  parentesco: varchar(30) [not null]
+}
+
+Departamento ||..o{ Colaborador : "lota"
+Funcao ||..o{ Colaborador : "define"
+Colaborador |o..o{ Colaborador : "supervisiona"
+Colaborador ||--o{ ColaboradorFormacao : "conclui"
+Formacao ||--o{ ColaboradorFormacao : "compoe"
+Colaborador ||--o{ Dependente : "possui"
+
+// ---------- Área 2: Vendas ----------
+
+tabela Cliente [pos: 200, 780] {
+  id_cliente: int [pk, not null]
+  nome: varchar(100) [not null]
+  email: varchar(150) [not null, unique]
+  cidade: varchar(80)
+}
+
+// id_colaborador vazio = compra feita pelo site, sem vendedor
+tabela Pedido [pos: 660, 780] {
+  id_pedido: int [pk, not null]
+  data_pedido: date [not null]
+  status: varchar(20) [not null]
+  id_cliente: int [fk -> Cliente.id_cliente, not null]
+  id_colaborador: int [fk -> Colaborador.id_colaborador]
+}
+
+// preco_unitario guarda o preço no dia da venda
+tabela ItemPedido [pos: 1180, 780] {
+  id_pedido: int [pk, fk -> Pedido.id_pedido, not null]
+  id_produto: int [pk, fk -> Produto.id_produto, not null]
+  quantidade: int [not null]
+  preco_unitario: decimal(10,2) [not null]
+}
+
+tabela Produto [pos: 1640, 780] {
+  id_produto: int [pk, not null]
+  nome: varchar(100) [not null]
+  preco: decimal(10,2) [not null]
+  estoque: int [not null]
+  id_categoria: int [fk -> Categoria.id_categoria, not null]
+}
+
+tabela Categoria [pos: 1640, 520] {
+  id_categoria: int [pk, not null]
+  nome: varchar(60) [not null, unique]
+}
+
+Cliente ||..o{ Pedido : "faz"
+Colaborador |o..o{ Pedido : "atende"
+Pedido ||--|{ ItemPedido : "contem"
+Produto ||--o{ ItemPedido : "aparece em"
+Categoria ||..o{ Produto : "classifica"
+
+// ---------- Valores calculados ----------
+
+visao vw_tempo_casa [pos: 200, 570] {
+  id_colaborador: int
+  nome: varchar(100)
+  anos_de_casa: int
+  as: "SELECT id_colaborador, nome, EXTRACT(YEAR FROM AGE(CURRENT_DATE, data_admissao))::int AS anos_de_casa FROM Colaborador"
+}
+
+visao vw_total_pedido [pos: 660, 1040] {
+  id_pedido: int
+  total: decimal(10,2)
+  as: "SELECT id_pedido, SUM(quantidade * preco_unitario) AS total FROM ItemPedido GROUP BY id_pedido"
+}
+
+Colaborador ..> vw_tempo_casa
+ItemPedido ..> vw_total_pedido
+
+nota N1 "preco_unitario: preço no dia da venda.\nMudar Produto.preco não altera pedidos antigos." [pos: 1180, 1000]
+N1 .. ItemPedido

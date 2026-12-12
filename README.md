@@ -1,0 +1,80 @@
+# Neko PG Sim
+
+Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko Model](https://github.com/ricardoteix/neko-model), cria as tabelas, preenche com dados e executa SQL em um PostgreSQL de verdade, sem instalar nada.
+
+- **Três exemplos de aula** (Agenda, Marketplace e Logística), com minimundo, perguntas e dados.
+- **Modelos do Neko Model**, lógicos ou conceituais, por arquivo `.nkm`, texto colado ou link.
+- **Dados fictícios** iguais para toda a turma: o mesmo modelo sempre gera as mesmas linhas.
+- **Erros explicados em português**, com o trecho marcado no editor.
+- **Antes e depois**: cada comando mostra as linhas inseridas, alteradas e excluídas.
+
+Modelos, SQL e dados ficam no navegador do aluno. Nada é enviado a servidores.
+
+## Abrir um modelo por link
+
+```
+https://ricardoteix.github.io/neko-pg-sim/#/open?in=<modelo em Base64URL>
+```
+
+O valor é o código do modelo em UTF-8, codificado em Base64 ou Base64URL. Para gerar um link com Node.js:
+
+```bash
+node -e 'console.log("#/open?in=" + require("fs").readFileSync("modelo.nkm").toString("base64url"))'
+```
+
+Se o aluno já tiver um trabalho salvo, o simulador pergunta antes de trocar.
+
+## Limites
+
+| Item | Limite |
+|---|---|
+| Tamanho do modelo | 256 KB |
+| Tempo de cada execução | 10 segundos |
+| Linhas mostradas por resultado | 500 |
+| Tabelas com destaque de mudanças | até 1.000 linhas e com chave primária |
+
+- O SQL é sempre PostgreSQL, mesmo que o modelo indique MySQL ou SQLite.
+- Modelos em que as tabelas dependem umas das outras em círculo ainda não abrem.
+- Só uma aba pode usar o simulador por vez.
+
+## Desenvolvimento
+
+Requer Node.js 24.
+
+```bash
+npm install
+npm run dev        # servidor local
+npm test           # testes de lógica, executados em um PostgreSQL real (PGlite)
+npx playwright install chromium
+npm run test:e2e   # testes no navegador, sobre o build de produção
+npm run build      # gera dist/
+```
+
+| Pasta | Conteúdo |
+|---|---|
+| `src/engine` | PostgreSQL em um worker, com tempo limite |
+| `src/model` | do modelo do Neko Model ao SQL das tabelas |
+| `src/seed` | geração de dados fictícios |
+| `src/errors` | explicação dos erros pelo código do PostgreSQL |
+| `src/sql` | separação de comandos e aviso de `UPDATE`/`DELETE` sem `WHERE` |
+| `src/store` | trabalho salvo no navegador |
+| `src/ui` | interface |
+| `exemplos` | modelos, dados e textos das aulas, usados pelo site |
+
+### Alterar um exemplo
+
+Edite os arquivos em `exemplos/`. O texto e as perguntas vêm de `minimundos.md`. Ao mudar uma pergunta, atualize a resposta em `tests/unit/examples.test.ts`: o teste confere se os dados dão resultado a cada uma.
+
+### Atualizar a biblioteca do Neko Model
+
+O simulador usa uma cópia com versão fixa, em `vendor/neko-model`. Com o repositório do Neko Model ao lado e a biblioteca compilada (`npm run build:lib`):
+
+```bash
+npm run update:neko-model -- ../neko-model 1.14.0
+```
+
+Depois, ajuste o caminho em `src/model/neko.ts`, apague a pasta da versão antiga e rode `npm test`.
+
+### Publicação
+
+Cada envio à branch `main` roda os testes e publica no GitHub Pages. No repositório, escolha **Settings → Pages → Source: GitHub Actions**.
