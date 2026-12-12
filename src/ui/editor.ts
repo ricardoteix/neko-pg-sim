@@ -6,6 +6,7 @@ import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import type { SchemaInfo } from "../engine/types";
 import type { Names } from "../model/names";
+import { sqlLanguage } from "./completion";
 
 const setError = StateEffect.define<{ from: number; to: number } | null>();
 const errorField = StateField.define<DecorationSet>({
@@ -69,12 +70,7 @@ export class Editor {
   }
 
   suggest(schema: SchemaInfo, names: Names): void {
-    const tables = Object.fromEntries(
-      schema.tables.map((t) => [names.show(t.name), t.columns.map((c) => names.show(c.name))])
-    );
-    this.view.dispatch({
-      effects: this.language.reconfigure(sql({ dialect: PostgreSQL, schema: tables, upperCaseKeywords: true }))
-    });
+    this.view.dispatch({ effects: this.language.reconfigure(sqlLanguage(schema, names)) });
   }
 
   showError(range: { from: number; to: number } | null): void {

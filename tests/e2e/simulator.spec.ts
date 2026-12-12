@@ -90,6 +90,16 @@ test("executa só a seleção e marca o erro no lugar certo", async ({ page }) =
   await expect(page.locator(".cm-sql-error")).toHaveText("nme");
 });
 
+test("a tabela sugerida pelo editor funciona", async ({ page }) => {
+  await openExample(page, "Marketplace");
+  await write(page, "SELECT * FROM ");
+  await page.keyboard.type("Colaborador");
+  await page.getByRole("option", { name: "Colaborador", exact: true }).click();
+  await expect(editor(page)).toHaveText("SELECT * FROM Colaborador");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await expect(result(page)).toContainText("8 linhas");
+});
+
 test("pede confirmação para DELETE sem WHERE", async ({ page }) => {
   await openExample(page);
   await write(page, "DELETE FROM Telefone -- WHERE id_telefone = 1");
