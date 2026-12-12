@@ -60,6 +60,38 @@ const EXAMPLES: Record<string, string> = {
 const asWritten = (name: string, names: Names, token: Token | undefined) =>
   token?.text.toLowerCase() === name ? token.text : names.show(name);
 
+/** FROM 'Pessoa', UPDATE Pessoa SET 'nome' = ..., INSERT INTO Pessoa ('nome') ... */
+function nameInSingleQuotes(token: Token, { sql, schema, names }: ErrorContext): Text | null {
+  const written = token.text.slice(1, -1);
+  const before = tokenize(sql).filter((t) => t.end <= token.start).at(-1)?.text.toUpperCase() ?? "";
+  const isTable = ["FROM", "JOIN", "INTO", "UPDATE", "TABLE"].includes(before);
+  if (!isTable && !["SET", "(", ","].includes(before)) return null;
+  const options = isTable ? schema.tables : schema.tables.flatMap((t) => t.columns);
+  const found = options.find((o) => o.name.toLowerCase() === written.toLowerCase());
+  if (!isTable && !found) return null; // pode ser mesmo um texto
+  const guess = found ?? options.find((o) => o.name === closest(written, options.map((x) => x.name)));
+  const kind = isTable ? "tabela" : "coluna";
+  return {
+    title: `O nome da ${kind} está entre aspas simples`,
+    text: `Aspas simples indicam um texto, como 'Ana'. Aqui o banco esperava o nome de uma ${kind}.`,
+    tip: guess ? `Escreva o nome assim: ${names.sql(guess)}.` : "Escreva o nome sem as aspas simples."
+  };
+}
+
+/** SELECT * FROM "Pessoa": o painel mostra Pessoa, como no modelo, mas o banco guardou pessoa. */
+function wrongCaseInQuotes(kind: "tabela" | "coluna", written: string, item: { name: string; ident: string }, names: Names): Text {
+  const needsQuotes = item.ident !== item.name;
+  return {
+    title: `A ${kind} "${written}" não existe`,
+    text:
+      (needsQuotes
+        ? `O nome guardado no banco é ${item.name}. `
+        : `Nomes criados sem aspas são guardados em minúsculas, então esta ${kind} se chama ${item.name} no banco. `) +
+      "Com aspas duplas, cada maiúscula e minúscula precisa ser igual.",
+    tip: needsQuotes ? `Escreva ${item.ident}.` : `Tire as aspas e escreva só ${names.show(item.name)}. Com aspas, seria "${item.name}".`
+  };
+}
+
 /** "Key (a, b)=(1, 99) ..." vira { columns: ["a", "b"], values: "1, 99" } */
 function readKey(detail = ""): { columns: string[]; values: string; other: string } | null {
   const match = /^Key \((.+?)\)=\((.*)\) (?:already|is|conflicts)/.exec(detail);
@@ -73,7 +105,7 @@ function readKey(detail = ""): { columns: string[]; values: string; other: strin
 
 const translators: Record<string, Translator> = {
   // Sintaxe
-  "42601": ({ message }, _ctx, token) => {
+  "42601": ({ message }, ctx, token) => {
     if (message.startsWith("unterminated quoted")) {
       return {
         title: "Faltou fechar as aspas",
@@ -96,6 +128,8 @@ const translators: Record<string, Translator> = {
         tip: "Veja se falta alguma parte no fim, como um valor, o nome de uma tabela ou um parêntese."
       };
     }
+    const name = token?.kind === "string" ? nameInSingleQuotes(token, ctx) : null;
+    if (name) return name;
     const word = token?.text ?? /near "(.*?)"/.exec(message)?.[1] ?? "";
     const guess = token?.kind === "word" && !KEYWORDS.includes(word.toUpperCase()) ? closest(word, KEYWORDS) : null;
     return {
@@ -117,6 +151,16 @@ const translators: Record<string, Translator> = {
     }
     const table = /relation "(.+?)" does not exist/.exec(message)?.[1];
     if (!table) return null;
+    // O nome está certo e só as aspas duplas estão erradas: sobrando ("Pessoa") ou faltando (Ação)
+    const sameName = schema.tables.find((t) => t.name !== table && t.name.toLowerCase() === table.toLowerCase());
+    if (sameName) {
+      if (token?.kind === "quoted") return wrongCaseInQuotes("tabela", table, sameName, names);
+      return {
+        title: `A tabela ${asWritten(table, names, token)} não existe`,
+        text: "Sem aspas duplas, o banco troca as maiúsculas por minúsculas, e o nome desta tabela tem maiúsculas.",
+        tip: `Escreva o nome assim: ${names.sql(sameName)}.`
+      };
+    }
     const written = asWritten(table, names, token);
     const guess = closest(table, schema.tables.map((t) => t.name));
     const list = schema.tables.filter((t) => t.kind === "table").map((t) => names.show(t.name));
@@ -141,14 +185,8 @@ const translators: Record<string, Translator> = {
     const columns = (inUse.length ? inUse : schema.tables).flatMap((t) => t.columns.map((c) => c.name));
 
     if (token?.kind === "quoted") {
-      const plain = columns.find((c) => c.toLowerCase() === column.toLowerCase());
-      if (plain) {
-        return {
-          title: `A coluna "${column}" não existe`,
-          text: "Entre aspas duplas, o banco diferencia maiúsculas de minúsculas.",
-          tip: `Escreva o nome sem aspas: ${names.show(plain)}.`
-        };
-      }
+      const sameName = schema.tables.flatMap((t) => t.columns).find((c) => c.name.toLowerCase() === column.toLowerCase());
+      if (sameName && columns.includes(sameName.name)) return wrongCaseInQuotes("coluna", column, sameName, names);
       return {
         title: "Textos usam aspas simples",
         text: `Aspas duplas indicam o nome de uma coluna, e não existe uma coluna chamada ${column}.`,

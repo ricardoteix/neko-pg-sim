@@ -31,13 +31,20 @@ describe("explica erros reais do PostgreSQL", () => {
     ["aspas abertas", "SELECT * FROM Pessoa WHERE nome = 'Ana", ["aspas"], "'Ana"],
     ["valores demais", "INSERT INTO Email (id_email) VALUES (90, 1)", ["mais valores do que colunas"], "1"],
     ["tabela no plural", "SELECT * FROM Pessoas", ["Pessoas", "Você quis dizer Pessoa?"], "Pessoas"],
+    ["aspas duplas em tabela", 'SELECT * FROM "Pessoa"', ["se chama pessoa no banco", 'só Pessoa. Com aspas, seria "pessoa".'], '"Pessoa"'],
+    ["aspas simples em tabela", "SELECT * FROM 'Pessoa';", ["aspas simples", "assim: Pessoa."], "'Pessoa'"],
+    ["aspas simples em tabela no plural", "SELECT * FROM 'pessoas'", ["aspas simples", "assim: Pessoa."], "'pessoas'"],
+    ["aspas simples em tabela desconhecida", "SELECT * FROM 'Xyzwk'", ["sem as aspas simples"], "'Xyzwk'"],
+    ["aspas simples no SET", "UPDATE Pessoa SET 'nome' = 'x' WHERE id_pessoa = 1", ["nome da coluna", "assim: nome."], "'nome'"],
+    ["aspas simples nas colunas", "INSERT INTO Pessoa (id_pessoa, 'nome') VALUES (90, 'x')", ["nome da coluna", "assim: nome."], "'nome'"],
+    ["falta vírgula antes de texto", "INSERT INTO Pessoa (id_pessoa, nome) VALUES (90 'Ana')", ["vírgula"], "'Ana'"],
     ["tabela desconhecida", "SELECT * FROM Pedido", ["Pessoa, Email, Telefone"], "Pedido"],
     ["fora do FROM", "SELECT Email.endereco FROM Pessoa", ["Email", "JOIN"], "Email.endereco"],
     ["coluna errada", "SELECT nme FROM Pessoa", ["nme", "nome"], "nme"],
     ["coluna com apelido", "SELECT p.nme FROM Pessoa p", ["nme", "nome"], "p.nme"],
     ["coluna no INSERT", "INSERT INTO Pessoa (id_pesoa, nome) VALUES (90, 'x')", ["id_pesoa", "id_pessoa"], "id_pesoa"],
     ["aspas duplas em texto", 'SELECT * FROM Pessoa WHERE nome = "Ana"', ["aspas simples", "'Ana'"], '"Ana"'],
-    ["aspas duplas em coluna", 'SELECT "Nome" FROM Pessoa', ["sem aspas: nome"], '"Nome"'],
+    ["aspas duplas em coluna", 'SELECT "Nome" FROM Pessoa', ["se chama nome no banco", "Tire as aspas e escreva só nome."], '"Nome"'],
     ["coluna ambígua", "SELECT id_pessoa FROM Pessoa JOIN Email ON true", ["mais de uma tabela"], "id_pessoa"],
     ["PK repetida", "INSERT INTO Pessoa (id_pessoa, nome) VALUES (1, 'x')", ["id_pessoa = 1", "chave primária de Pessoa"], null],
     ["filho sem pai", "INSERT INTO Telefone VALUES (90, 99, '1', 'casa')", ["Telefone", "id_pessoa", "99", "Pessoa primeiro"], null],
@@ -78,4 +85,14 @@ describe("explica erros reais do PostgreSQL", () => {
   it("posiciona o destaque depois de acentos e emojis", async () => {
     expect((await explain("SELECT '🐱 ação', nme FROM Pessoa")).marked).toBe("nme");
   });
+});
+
+it("pede aspas duplas quando o nome da tabela exige", async () => {
+  const accented = buildModel("modeloLogico\ntabela Ação {\n  id: int [pk]\n}");
+  const { pg: db, schema: tables } = await database(accented.ddl);
+  const explainIn = async (sql: string) =>
+    explainError((await runSql(db, sql, tables, false)).error!, { sql, schema: tables, names: accented.names });
+  expect((await explainIn("SELECT * FROM Ação")).tip).toBe('Escreva o nome assim: "Ação".');
+  expect((await explainIn('SELECT * FROM "ação"')).tip).toBe('Escreva "Ação".');
+  await db.close();
 });
