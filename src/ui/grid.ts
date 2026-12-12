@@ -1,5 +1,4 @@
 import type { Cell, TableDiff } from "../engine/types";
-import type { Names } from "../model/names";
 import { h } from "./dom";
 
 const cell = (value: Cell) =>
@@ -35,7 +34,7 @@ export function dataGrid(label: string, fields: string[], rows: Cell[][]): HTMLE
 const DIFF_LIMIT = 100;
 
 /** Mostra cada linha inserida, alterada ou excluída, com símbolo e texto além da cor. */
-export function diffGrid(diff: TableDiff, names: Names): HTMLElement {
+export function diffGrid(diff: TableDiff): HTMLElement {
   const plainRow = (kind: string, label: string, row: Cell[]) =>
     h("tr", { class: kind }, h("th", { scope: "row" }, label), ...row.map((value) => h("td", {}, cell(value))));
   const body = [
@@ -54,12 +53,12 @@ export function diffGrid(diff: TableDiff, names: Names): HTMLElement {
     ),
     ...diff.deleted.map((row) => plainRow("deleted", "− excluída", row))
   ];
-  const name = names.show(diff.table);
+  const name = diff.table;
   return h(
     "div",
     {},
     h("h3", {}, name),
-    table(`Mudanças em ${name}`, ["O que mudou", ...diff.columns.map((c) => names.show(c))], body.slice(0, DIFF_LIMIT)),
+    table(`Mudanças em ${name}`, ["O que mudou", ...diff.columns], body.slice(0, DIFF_LIMIT)),
     body.length > DIFF_LIMIT && h("p", { class: "muted" }, `Mostrando ${DIFF_LIMIT} de ${body.length} linhas alteradas.`)
   );
 }

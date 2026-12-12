@@ -8,7 +8,7 @@ import {
   stringifyLogicalAST,
   type LogicalAST
 } from "./neko";
-import { Names } from "./names";
+import { ExactNames } from "./exact-names";
 import type { DbError } from "../engine/types";
 
 export const MAX_DSL_BYTES = 256 * 1024;
@@ -26,7 +26,6 @@ export class ModelError extends Error {
 export interface BuiltModel {
   title: string;
   ast: LogicalAST;
-  names: Names;
   ddl: string;
   notices: string[];
 }
@@ -66,7 +65,7 @@ export function buildModel(dsl: string): BuiltModel {
       }
     }
   }
-  return { title: ast.config.title ?? "Modelo importado", ast, names: Names.fromModel(ast), ddl, notices };
+  return { title: ast.config.title ?? "Modelo importado", ast, ddl: new ExactNames(ast).inDdl(ddl), notices };
 }
 
 function parseModel(dsl: string, notices: string[]): LogicalAST {

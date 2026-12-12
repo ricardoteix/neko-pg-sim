@@ -24,16 +24,17 @@ async function accept(marked: string, label: string) {
   const pos = marked.indexOf("|");
   const doc = marked.replace("|", "");
   const context = new CompletionContext(EditorState.create({ doc, extensions: PostgreSQL.language }), pos, true);
-  const result = await schemaCompletions(schema, model.names)(context);
+  const result = await schemaCompletions(schema)(context);
   const option = result!.options.find((o) => o.label.replace(/^"|"$/g, "") === label)!;
   return doc.slice(0, result!.from) + (option.apply ?? option.label) + doc.slice(result!.to ?? pos);
 }
 
 it.each([
-  ["SELECT * FROM |", "Colaborador", "SELECT * FROM Colaborador"],
-  ["SELECT * FROM Col|", "Colaborador", "SELECT * FROM Colaborador"],
-  ['SELECT * FROM "Col|"', "Colaborador", 'SELECT * FROM "colaborador"'],
-  ["SELECT c.| FROM Colaborador c", "Nome", "SELECT c.Nome FROM Colaborador c"],
+  ["SELECT * FROM |", "Colaborador", 'SELECT * FROM "Colaborador"'],
+  ["SELECT * FROM Col|", "Colaborador", 'SELECT * FROM "Colaborador"'],
+  ['SELECT * FROM "Col|"', "Colaborador", 'SELECT * FROM "Colaborador"'],
+  ['SELECT c.| FROM "Colaborador" c', "Nome", 'SELECT c."Nome" FROM "Colaborador" c'],
+  ['SELECT c.| FROM "Colaborador" c', "id_colaborador", 'SELECT c.id_colaborador FROM "Colaborador" c'],
   ["SELECT * FROM |", "Ação", 'SELECT * FROM "Ação"'],
   ['SELECT a.| FROM "Ação" a', "Título", 'SELECT a."Título" FROM "Ação" a'],
   ["SELECT * FROM |", "Com Espaco", 'SELECT * FROM "Com Espaco"'],

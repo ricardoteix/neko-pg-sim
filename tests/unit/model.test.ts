@@ -23,7 +23,7 @@ Faz -- Pedido : (1, 1)`);
     expect(model.title).toBe("Loja");
     expect(model.notices.join()).toContain("convertido");
     const { pg, schema } = await database(model.ddl);
-    expect(schema.tables.map((t) => t.name)).toEqual(expect.arrayContaining(["cliente", "pedido"]));
+    expect(schema.tables.map((t) => t.name)).toEqual(expect.arrayContaining(["Cliente", "Pedido"]));
     await pg.close();
   });
 
@@ -62,7 +62,7 @@ Faz -- Pedido : (1, 1)`);
   });
 
   it("desenha o diagrama lógico", () => {
-    expect(renderDiagram(buildModel(readExample("02-next-marketplace.nkm")).ast)).toContain("ItemPedido");
+    expect(renderDiagram(buildModel(readExample("02-next-marketplace.nkm")).ast)).toContain("item_pedido");
   });
 });
 

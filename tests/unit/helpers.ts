@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { readSchema } from "../../src/engine/core";
+import { buildModel } from "../../src/model/build";
 import { generateSQL, parseLogicalDSL } from "../../src/model/neko";
 
 export const EXAMPLES = ["01-next-agenda", "02-next-marketplace", "03-next-logistica"] as const;
@@ -12,3 +13,7 @@ export async function database(sql = "") {
   if (sql) await pg.exec(sql);
   return { pg, schema: await readSchema(pg) };
 }
+
+/** Tabelas e dados de um exemplo, como o simulador os cria. */
+export const exampleSql = (name: (typeof EXAMPLES)[number]) =>
+  buildModel(readExample(`${name}.nkm`)).ddl + readExample(`${name}.seed.sql`);

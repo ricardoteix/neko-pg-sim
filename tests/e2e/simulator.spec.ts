@@ -43,11 +43,11 @@ test("primeira consulta, erro, alteração, recarregar e restaurar", async ({ pa
   await expect(result(page).getByRole("cell", { name: "Ana Souza" })).toBeVisible();
 
   await run(page, "SELECT * FROM Pessoas");
-  await expect(result(page).getByRole("alert")).toContainText("Você quis dizer Pessoa?");
+  await expect(result(page).getByRole("alert")).toContainText('Você quis dizer pessoa?');
   await expect(page.locator(".cm-sql-error")).toHaveText("Pessoas");
   await expect(result(page).locator("pre")).toBeHidden();
 
-  await run(page, "UPDATE Pessoa SET nome = 'Ana Maria' WHERE id_pessoa = 1; DELETE FROM Telefone WHERE id_telefone = 7; INSERT INTO Pessoa VALUES (7, 'Gil', NULL, NULL);");
+  await run(page, `UPDATE pessoa SET nome = 'Ana Maria' WHERE id_pessoa = 1; DELETE FROM telefone WHERE id_telefone = 7; INSERT INTO pessoa VALUES (7, 'Gil', NULL, NULL);`);
   await expect(result(page).getByRole("row", { name: /~ alterada/ })).toContainText("Ana Souza → Ana Maria");
   await expect(result(page).getByRole("row", { name: /− excluída/ })).toContainText("3000-0006");
   await expect(result(page).getByRole("row", { name: /\+ inserida/ })).toContainText("Gil");
@@ -56,33 +56,33 @@ test("primeira consulta, erro, alteração, recarregar e restaurar", async ({ pa
   await page.reload();
   await ready(page);
   await expect(editor(page)).toContainText("Ana Maria");
-  await page.getByRole("button", { name: "Ver dados de Pessoa", exact: true }).click();
+  await page.getByRole("button", { name: "Ver dados de pessoa", exact: true }).click();
   const data = page.getByRole("tabpanel", { name: "Dados da tabela" });
-  await expect(data).toContainText("SELECT * FROM Pessoa ORDER BY id_pessoa LIMIT 500;");
+  await expect(data).toContainText('SELECT * FROM pessoa ORDER BY id_pessoa LIMIT 500;');
   await expect(data.getByRole("cell", { name: "Ana Maria" })).toBeVisible();
 
-  await run(page, "DROP TABLE Telefone");
-  await expect(page.getByRole("button", { name: "Ver dados de Telefone" })).toHaveCount(0);
+  await run(page, `DROP TABLE telefone`);
+  await expect(page.getByRole("button", { name: "Ver dados de telefone" })).toHaveCount(0);
   await page.getByRole("button", { name: "Restaurar dados" }).click();
   await dialog(page).getByRole("button", { name: "Restaurar dados" }).click();
   await expect(result(page)).toContainText("Dados restaurados");
-  await expect(page.getByRole("button", { name: "Ver dados de Telefone" })).toBeVisible();
-  await expect(editor(page)).toContainText("DROP TABLE Telefone");
-  await run(page, "SELECT nome FROM Pessoa WHERE id_pessoa = 1");
+  await expect(page.getByRole("button", { name: "Ver dados de telefone" })).toBeVisible();
+  await expect(editor(page)).toContainText('DROP TABLE telefone');
+  await run(page, `SELECT nome FROM pessoa WHERE id_pessoa = 1`);
   await expect(result(page).getByRole("cell", { name: "Ana Souza" })).toBeVisible();
 });
 
 test("um erro desfaz a execução inteira e avisa", async ({ page }) => {
   await openExample(page);
-  await run(page, "INSERT INTO Pessoa VALUES (50, 'Nova', NULL, NULL);\nINSERT INTO Telefone VALUES (90, 99, '1', 'casa');");
+  await run(page, `INSERT INTO pessoa VALUES (50, 'Nova', NULL, NULL);\nINSERT INTO telefone VALUES (90, 99, '1', 'casa');`);
   await expect(result(page).getByRole("alert")).toContainText("Nada foi alterado: quando um comando falha");
-  await run(page, "SELECT * FROM Pessoa WHERE id_pessoa = 50");
+  await run(page, `SELECT * FROM pessoa WHERE id_pessoa = 50`);
   await expect(result(page)).toContainText("0 linhas");
 });
 
 test("executa só a seleção e marca o erro no lugar certo", async ({ page }) => {
   await openExample(page);
-  await write(page, "SELECT 1;\nSELECT 2;\nSELECT nme FROM Pessoa;");
+  await write(page, `SELECT 1;\nSELECT 2;\nSELECT nme FROM pessoa;`);
   await page.keyboard.press("Control+End");
   await page.keyboard.press("Shift+Home");
   await page.keyboard.press("Control+Enter");
@@ -93,22 +93,28 @@ test("executa só a seleção e marca o erro no lugar certo", async ({ page }) =
 test("a tabela sugerida pelo editor funciona", async ({ page }) => {
   await openExample(page, "Marketplace");
   await write(page, "SELECT * FROM ");
-  await page.keyboard.type("Colaborador");
-  await page.getByRole("option", { name: "Colaborador", exact: true }).click();
-  await expect(editor(page)).toHaveText("SELECT * FROM Colaborador");
+  await page.keyboard.type("colaborador");
+  await page.getByRole("option", { name: "colaborador", exact: true }).click();
+  await expect(editor(page)).toHaveText('SELECT * FROM colaborador');
   await page.getByRole("button", { name: "Executar" }).click();
   await expect(result(page)).toContainText("8 linhas");
+  for (const sql of ["SELECT * FROM Colaborador", 'SELECT * FROM "colaborador"', "SELECT * FROM COLABORADOR"]) {
+    await run(page, "SELECT 1 AS outra");
+    await expect(result(page)).toContainText("1 linha");
+    await run(page, sql);
+    await expect(result(page)).toContainText("8 linhas");
+  }
 });
 
 test("pede confirmação para DELETE sem WHERE", async ({ page }) => {
   await openExample(page);
-  await write(page, "DELETE FROM Telefone -- WHERE id_telefone = 1");
+  await write(page, `DELETE FROM telefone -- WHERE id_telefone = 1`);
   await page.getByRole("button", { name: "Executar" }).click();
-  await expect(dialog(page)).toContainText("todas as linhas de Telefone");
+  await expect(dialog(page)).toContainText("todas as linhas de telefone");
   await dialog(page).getByRole("button", { name: "Cancelar" }).click();
-  await run(page, "SELECT * FROM Telefone");
+  await run(page, `SELECT * FROM telefone`);
   await expect(result(page)).toContainText("7 linhas");
-  await write(page, "DELETE FROM Telefone");
+  await write(page, `DELETE FROM telefone`);
   await page.getByRole("button", { name: "Executar" }).click();
   await dialog(page).getByRole("button", { name: "Apagar todas" }).click();
   await expect(result(page)).toContainText("7 linhas excluídas");
@@ -116,20 +122,20 @@ test("pede confirmação para DELETE sem WHERE", async ({ page }) => {
 
 test("mostra e encerra a transação aberta", async ({ page }) => {
   await openExample(page);
-  await run(page, "BEGIN; DELETE FROM Telefone WHERE id_telefone = 1;");
+  await run(page, `BEGIN; DELETE FROM telefone WHERE id_telefone = 1;`);
   await expect(page.getByText("Transação aberta")).toBeVisible();
   await run(page, "SELEC");
   await expect(page.getByText("Transação com erro")).toBeVisible();
   await page.getByRole("button", { name: "Desfazer (ROLLBACK)" }).click();
   await expect(page.getByText("Transação com erro")).toBeHidden();
-  await run(page, "SELECT * FROM Telefone");
+  await run(page, `SELECT * FROM telefone`);
   await expect(result(page)).toContainText("7 linhas");
 });
 
 test("interrompe consultas sem fim e mantém os dados", async ({ page }) => {
   const endless = "WITH RECURSIVE r AS (SELECT 1 AS n UNION ALL SELECT n + 1 FROM r) SELECT COUNT(*) FROM r";
   await openExample(page);
-  await run(page, "INSERT INTO Pessoa VALUES (8, 'Fica', NULL, NULL)");
+  await run(page, `INSERT INTO pessoa VALUES (8, 'Fica', NULL, NULL)`);
   await run(page, endless);
   await expect(result(page)).toContainText("demorou mais de 10 segundos");
   await write(page, endless);
@@ -137,7 +143,7 @@ test("interrompe consultas sem fim e mantém os dados", async ({ page }) => {
   await page.getByRole("button", { name: "Interromper" }).click();
   await expect(result(page)).toContainText("Execução interrompida");
   await expect(editor(page)).toContainText("RECURSIVE");
-  await run(page, "SELECT nome FROM Pessoa WHERE id_pessoa = 8");
+  await run(page, `SELECT nome FROM pessoa WHERE id_pessoa = 8`);
   await expect(result(page).getByRole("cell", { name: "Fica" })).toBeVisible();
 });
 
@@ -200,7 +206,7 @@ test("modelo com problema não altera o trabalho atual", async ({ page }) => {
   await page.getByRole("button", { name: "Trocar modelo" }).click(); // só o banco sabe quais tipos existem
   await expect(badType).toContainText("O tipo matiz, usado em A.cor");
   await page.getByRole("button", { name: "Voltar ao meu trabalho" }).click();
-  await run(page, "SELECT * FROM Pessoa");
+  await run(page, `SELECT * FROM pessoa`);
   await expect(result(page)).toContainText("6 linhas");
 });
 
@@ -247,7 +253,7 @@ test("recria o banco quando o navegador o apagou", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Recriar banco" }).click();
   await ready(page);
   await expect(editor(page)).toContainText("guardado");
-  await run(page, "SELECT * FROM Pessoa");
+  await run(page, `SELECT * FROM pessoa`);
   await expect(result(page)).toContainText("6 linhas");
 });
 
@@ -257,7 +263,7 @@ test("funciona sem armazenamento, com aviso", async ({ page }) => {
   });
   await openExample(page);
   await expect(page.getByText("o trabalho será perdido ao fechar")).toBeVisible();
-  await run(page, "INSERT INTO Pessoa VALUES (9, 'Z', NULL, NULL); SELECT * FROM Pessoa");
+  await run(page, `INSERT INTO pessoa VALUES (9, 'Z', NULL, NULL); SELECT * FROM pessoa`);
   await expect(result(page)).toContainText("7 linhas");
   await write(page, "SELECT COUNT(*) FROM generate_series(1, 100000000000)");
   await page.getByRole("button", { name: "Executar" }).click();
@@ -282,8 +288,10 @@ test("não envia nada do aluno pela rede", async ({ page }) => {
   });
   await importModel(page, 'modeloLogico\ntitulo "Segredo"\ntabela Segredo {\n  id: int [pk, not null]\n}');
   await ready(page);
-  await run(page, "SELECT 'SEGREDO' FROM Segredo");
+  await run(page, `SELECT 'SEGREDO' FROM "Segredo"`);
   await expect(result(page)).toContainText("10 linhas");
+  await run(page, "SELECT * FROM Segredo");
+  await expect(result(page).getByRole("alert")).toContainText('Escreva com aspas duplas: "Segredo".');
   expect(sent).toEqual([]);
 });
 
@@ -298,9 +306,9 @@ test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
   await page.getByRole("button", { name: /Agenda/ }).click();
   await ready(page);
   await page.locator(".schema summary").first().click();
-  await run(page, "UPDATE Pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM Email WHERE id_email = 1; SELECT * FROM Pessoa; SELECT 1 + 'a'");
+  await run(page, `UPDATE pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM email WHERE id_email = 1; SELECT * FROM pessoa; SELECT 1 + 'a'`);
   await check();
-  await run(page, "BEGIN; UPDATE Pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM Email WHERE id_email = 1; SELECT * FROM Pessoa");
+  await run(page, `BEGIN; UPDATE pessoa SET nome = 'X' WHERE id_pessoa = 1; DELETE FROM email WHERE id_email = 1; SELECT * FROM pessoa`);
   await check();
   await page.getByRole("tab", { name: "Diagrama" }).click();
   await check();

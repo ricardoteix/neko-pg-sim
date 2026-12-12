@@ -1,31 +1,4 @@
-import type { LogicalAST } from "./neko";
 import type { SchemaInfo } from "../engine/types";
-
-/**
- * O Postgres guarda nomes sem aspas em minúsculas (Pessoa vira pessoa).
- * Aqui recuperamos a grafia do modelo, que é a que o aluno conhece.
- */
-export class Names {
-  private original = new Map<string, string>();
-
-  constructor(identifiers: Iterable<string> = []) {
-    for (const id of identifiers) this.original.set(id.toLowerCase(), id);
-  }
-
-  static fromModel(ast: LogicalAST): Names {
-    const items = [...ast.tables, ...(ast.views ?? [])];
-    return new Names(items.flatMap((t) => [...t.columns.map((c) => c.name), t.id]));
-  }
-
-  show(name: string): string {
-    return this.original.get(name) ?? name;
-  }
-
-  /** Nome para escrever em SQL: com aspas só quando o banco exigir. */
-  sql(item: { name: string; ident: string }): string {
-    return item.ident === item.name ? this.show(item.name) : item.ident;
-  }
-}
 
 /** Encontra o nome existente mais parecido, tolerando plural, acento e erro de digitação. */
 export function closest(wanted: string, options: Iterable<string>): string | null {

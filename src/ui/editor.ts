@@ -5,7 +5,6 @@ import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import type { SchemaInfo } from "../engine/types";
-import type { Names } from "../model/names";
 import { sqlLanguage } from "./completion";
 
 const setError = StateEffect.define<{ from: number; to: number } | null>();
@@ -69,8 +68,8 @@ export class Editor {
     return empty ? { sql: this.text, offset: 0 } : { sql: this.view.state.sliceDoc(from, to), offset: from };
   }
 
-  suggest(schema: SchemaInfo, names: Names): void {
-    this.view.dispatch({ effects: this.language.reconfigure(sqlLanguage(schema, names)) });
+  suggest(schema: SchemaInfo): void {
+    this.view.dispatch({ effects: this.language.reconfigure(sqlLanguage(schema)) });
   }
 
   showError(range: { from: number; to: number } | null): void {

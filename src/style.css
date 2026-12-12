@@ -185,7 +185,7 @@ summary {
   cursor: pointer;
 }
 .table-item summary {
-  padding-right: 5.5rem;
+  padding-right: 5rem;
   overflow-wrap: anywhere;
   font-weight: 500;
 }

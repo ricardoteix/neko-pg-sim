@@ -1,5 +1,5 @@
 import type { DbError, SchemaInfo } from "../engine/types";
-import { closest, tableByName, type Names } from "../model/names";
+import { closest, tableByName } from "../model/names";
 import { tokenize, type Token } from "../sql/tokenizer";
 
 export interface Explanation {
@@ -15,7 +15,6 @@ export interface Explanation {
 export interface ErrorContext {
   sql: string;
   schema: SchemaInfo;
-  names: Names;
 }
 
 type Text = Omit<Explanation, "range" | "known">;
@@ -57,11 +56,10 @@ const EXAMPLES: Record<string, string> = {
 };
 
 /** O nome como o aluno digitou, já que o Postgres o devolve em minúsculas. */
-const asWritten = (name: string, names: Names, token: Token | undefined) =>
-  token?.text.toLowerCase() === name ? token.text : names.show(name);
+const asWritten = (name: string, token: Token | undefined) => (token?.text.toLowerCase() === name ? token.text : name);
 
 /** FROM 'Pessoa', UPDATE Pessoa SET 'nome' = ..., INSERT INTO Pessoa ('nome') ... */
-function nameInSingleQuotes(token: Token, { sql, schema, names }: ErrorContext): Text | null {
+function nameInSingleQuotes(token: Token, { sql, schema }: ErrorContext): Text | null {
   const written = token.text.slice(1, -1);
   const before = tokenize(sql).filter((t) => t.end <= token.start).at(-1)?.text.toUpperCase() ?? "";
   const isTable = ["FROM", "JOIN", "INTO", "UPDATE", "TABLE"].includes(before);
@@ -74,23 +72,27 @@ function nameInSingleQuotes(token: Token, { sql, schema, names }: ErrorContext):
   return {
     title: `O nome da ${kind} está entre aspas simples`,
     text: `Aspas simples indicam um texto, como 'Ana'. Aqui o banco esperava o nome de uma ${kind}.`,
-    tip: guess ? `Escreva o nome assim: ${names.sql(guess)}.` : "Escreva o nome sem as aspas simples."
+    tip: guess ? `Escreva o nome assim: ${guess.ident}.` : "Escreva o nome sem as aspas simples."
   };
 }
 
-/** SELECT * FROM "Pessoa": o painel mostra Pessoa, como no modelo, mas o banco guardou pessoa. */
-function wrongCaseInQuotes(kind: "tabela" | "coluna", written: string, item: { name: string; ident: string }, names: Names): Text {
-  const needsQuotes = item.ident !== item.name;
+/** O nome existe, mas com outra combinação de maiúsculas: Pessoa sem aspas, "pessoa" ou "NOME". */
+function wrongCase(kind: "tabela" | "coluna", written: string, item: { name: string; ident: string }, quoted: boolean): Text {
+  if (!quoted) {
+    return {
+      title: `Faltam as aspas duplas em ${item.name}`,
+      text: `Sem aspas duplas, o PostgreSQL troca as maiúsculas por minúsculas e procura ${item.name.toLowerCase()}. Esta ${kind} se chama ${item.name}.`,
+      tip: `Escreva com aspas duplas: ${item.ident}.`
+    };
+  }
   return {
     title: `A ${kind} "${written}" não existe`,
-    text:
-      (needsQuotes
-        ? `O nome guardado no banco é ${item.name}. `
-        : `Nomes criados sem aspas são guardados em minúsculas, então esta ${kind} se chama ${item.name} no banco. `) +
-      "Com aspas duplas, cada maiúscula e minúscula precisa ser igual.",
-    tip: needsQuotes ? `Escreva ${item.ident}.` : `Tire as aspas e escreva só ${names.show(item.name)}. Com aspas, seria "${item.name}".`
+    text: `Esta ${kind} se chama ${item.name}. Com aspas duplas, cada maiúscula e minúscula precisa ser igual.`,
+    tip: `Escreva ${item.ident}.`
   };
 }
+const sameLetters = <T extends { name: string }>(items: T[], name: string) =>
+  items.find((i) => i.name !== name && i.name.toLowerCase() === name.toLowerCase());
 
 /** "Key (a, b)=(1, 99) ..." vira { columns: ["a", "b"], values: "1, 99" } */
 function readKey(detail = ""): { columns: string[]; values: string; other: string } | null {
@@ -140,35 +142,31 @@ const translators: Record<string, Translator> = {
   },
 
   // Tabela inexistente
-  "42P01": ({ message }, { schema, names }, token) => {
+  "42P01": ({ message }, { schema, sql }, token) => {
     const alias = /missing FROM-clause entry for table "(.+?)"/.exec(message)?.[1];
     if (alias) {
+      const table = schema.tables.find((t) => t.name.toLowerCase() === alias.toLowerCase());
+      const tokens = tokenize(sql);
+      if (table && table.name !== alias && tokens.some((t) => t.text === table.ident)) return wrongCase("tabela", alias, table, false);
+      const written = tokens.find((t) => t.text.toLowerCase() === alias)?.text ?? alias;
       return {
-        title: `${names.show(alias)} não está no FROM`,
-        text: `O comando usa ${names.show(alias)}, mas essa tabela ou apelido não aparece no FROM.`,
-        tip: `Inclua ${names.show(alias)} com um JOIN ou confira o apelido usado.`
+        title: `${written} não está no FROM`,
+        text: `O comando usa ${written}, mas essa tabela ou apelido não aparece no FROM.`,
+        tip: `Inclua ${table?.ident ?? alias} com um JOIN ou confira o apelido usado.`
       };
     }
     const table = /relation "(.+?)" does not exist/.exec(message)?.[1];
     if (!table) return null;
-    // O nome está certo e só as aspas duplas estão erradas: sobrando ("Pessoa") ou faltando (Ação)
-    const sameName = schema.tables.find((t) => t.name !== table && t.name.toLowerCase() === table.toLowerCase());
-    if (sameName) {
-      if (token?.kind === "quoted") return wrongCaseInQuotes("tabela", table, sameName, names);
-      return {
-        title: `A tabela ${asWritten(table, names, token)} não existe`,
-        text: "Sem aspas duplas, o banco troca as maiúsculas por minúsculas, e o nome desta tabela tem maiúsculas.",
-        tip: `Escreva o nome assim: ${names.sql(sameName)}.`
-      };
-    }
-    const written = asWritten(table, names, token);
-    const guess = closest(table, schema.tables.map((t) => t.name));
-    const list = schema.tables.filter((t) => t.kind === "table").map((t) => names.show(t.name));
+    const sameName = sameLetters(schema.tables, table);
+    if (sameName) return wrongCase("tabela", table, sameName, token?.kind === "quoted");
+    const written = asWritten(table, token);
+    const guess = tableByName(schema, closest(table, schema.tables.map((t) => t.name)) ?? "");
+    const list = schema.tables.filter((t) => t.kind === "table").map((t) => t.ident);
     return {
       title: `A tabela ${written} não existe`,
       text: `O banco não encontrou nenhuma tabela chamada ${written}.`,
       tip: guess
-        ? `Você quis dizer ${names.show(guess)}?`
+        ? `Você quis dizer ${guess.ident}?`
         : list.length
           ? `Tabelas disponíveis: ${list.slice(0, 12).join(", ")}.`
           : "Este banco ainda não tem tabelas."
@@ -176,32 +174,33 @@ const translators: Record<string, Translator> = {
   },
 
   // Coluna inexistente
-  "42703": ({ message }, { schema, names, sql }, token) => {
+  "42703": ({ message }, { schema, sql }, token) => {
     const match = /column "?(?:(\w+)\.)?(.+?)"?(?: of relation "(.+?)")? does not exist/.exec(message);
     if (!match) return null;
     const column = match[2];
     const mentioned = new Set(tokenize(sql).map((t) => t.text.replace(/^"|"$/g, "").toLowerCase()));
     const inUse = schema.tables.filter((t) => (match[3] ? t.name === match[3] : mentioned.has(t.name.toLowerCase())));
-    const columns = (inUse.length ? inUse : schema.tables).flatMap((t) => t.columns.map((c) => c.name));
-
-    if (token?.kind === "quoted") {
-      const sameName = schema.tables.flatMap((t) => t.columns).find((c) => c.name.toLowerCase() === column.toLowerCase());
-      if (sameName && columns.includes(sameName.name)) return wrongCaseInQuotes("coluna", column, sameName, names);
+    const columns = (inUse.length ? inUse : schema.tables).flatMap((t) => t.columns);
+    const quoted = token?.kind === "quoted";
+    const sameName = sameLetters(columns, column);
+    if (sameName) return wrongCase("coluna", column, sameName, quoted);
+    if (quoted) {
       return {
         title: "Textos usam aspas simples",
         text: `Aspas duplas indicam o nome de uma coluna, e não existe uma coluna chamada ${column}.`,
         tip: `Se ${column} é um texto, escreva '${column}'.`
       };
     }
-    const written = asWritten(column, names, token);
-    const guess = closest(column, columns);
-    const where = inUse.length === 1 ? ` em ${names.show(inUse[0].name)}` : "";
-    const list = inUse.length === 1 ? inUse[0].columns.map((c) => names.show(c.name)) : [];
+    const written = asWritten(column, token);
+    const wanted = closest(column, columns.map((c) => c.name));
+    const guess = columns.find((c) => c.name === wanted);
+    const where = inUse.length === 1 ? ` em ${inUse[0].name}` : "";
+    const list = inUse.length === 1 ? inUse[0].columns.map((c) => c.ident) : [];
     return {
       title: `A coluna ${written} não existe`,
       text: `O banco não encontrou a coluna ${written}${where}.`,
       tip: guess
-        ? `Você quis dizer ${names.show(guess)}?`
+        ? `Você quis dizer ${guess.ident}?`
         : list.length
           ? `Colunas disponíveis: ${list.join(", ")}. Se for um texto, use aspas simples: '${written}'.`
           : `Confira o nome na lista de tabelas. Se for um texto, use aspas simples: '${written}'.`
@@ -209,8 +208,8 @@ const translators: Record<string, Translator> = {
   },
 
   // Coluna ambígua
-  "42702": ({ message }, { names }) => {
-    const column = names.show(/"(.+?)"/.exec(message)?.[1] ?? "");
+  "42702": ({ message }) => {
+    const column = /"(.+?)"/.exec(message)?.[1] ?? "";
     return {
       title: `${column} existe em mais de uma tabela`,
       text: `O banco não sabe de qual tabela deve pegar a coluna ${column}.`,
@@ -219,28 +218,28 @@ const translators: Record<string, Translator> = {
   },
 
   // PK ou UNIQUE repetida
-  "23505": ({ detail, table = "" }, { schema, names }) => {
+  "23505": ({ detail, table = "" }, { schema }) => {
     const key = readKey(detail);
     if (!key) return null;
-    const columns = key.columns.map((c) => names.show(c)).join(", ");
+    const columns = key.columns.join(", ");
     const pk = tableByName(schema, table)?.columns.filter((c) => c.isPk).map((c) => c.name) ?? [];
     const isPk = pk.length === key.columns.length && pk.every((c) => key.columns.includes(c));
     return {
       title: `Já existe uma linha com ${columns} = ${key.values}`,
       text: isPk
-        ? `${columns} é a chave primária de ${names.show(table)}, então cada valor só pode aparecer uma vez.`
-        : `Em ${names.show(table)}, ${columns} não pode se repetir.`,
+        ? `${columns} é a chave primária de ${table}, então cada valor só pode aparecer uma vez.`
+        : `Em ${table}, ${columns} não pode se repetir.`,
       tip: "Use um valor diferente ou altere a linha que já existe com UPDATE."
     };
   },
 
   // FK inválida
-  "23503": ({ message, detail, table = "" }, { names }) => {
+  "23503": ({ message, detail, table = "" }) => {
     const key = readKey(detail);
     if (!key) return null;
-    const columns = key.columns.map((c) => names.show(c)).join(", ");
-    const other = names.show(key.other);
-    const own = names.show(table);
+    const columns = key.columns.join(", ");
+    const other = key.other;
+    const own = table;
     if (message.startsWith("insert or update")) {
       return {
         title: `Não existe ${other} com o valor ${key.values}`,
@@ -249,7 +248,7 @@ const translators: Record<string, Translator> = {
       };
     }
     // Aqui o Postgres informa em `table` a tabela filha, que ainda usa a linha
-    const parent = names.show(/on table "(.+?)" violates/.exec(message)?.[1] ?? "");
+    const parent = /on table "(.+?)" violates/.exec(message)?.[1] ?? "";
     return {
       title: `Há linhas em ${other} ligadas a esta linha de ${parent}`,
       text: `A linha de ${parent} com ${columns} = ${key.values} ainda é usada em ${other}. Sem ela, essas linhas apontariam para algo que não existe.`,
@@ -258,10 +257,10 @@ const translators: Record<string, Translator> = {
   },
 
   // NOT NULL
-  "23502": ({ column = "", table = "" }, { names }) => ({
-    title: `${names.show(column)} é obrigatório`,
-    text: `A coluna ${names.show(column)} é obrigatória em ${names.show(table)} e ficou sem valor (NULL).`,
-    tip: `Informe um valor para ${names.show(column)}.`
+  "23502": ({ column = "", table = "" }) => ({
+    title: `${column} é obrigatório`,
+    text: `A coluna ${column} é obrigatória em ${table} e ficou sem valor (NULL).`,
+    tip: `Informe um valor para ${column}.`
   }),
 
   // Texto longo demais
@@ -290,13 +289,13 @@ const translators: Record<string, Translator> = {
   },
 
   // Tipo da expressão diferente do tipo da coluna
-  "42804": ({ message }, { names }) => {
+  "42804": ({ message }) => {
     const match = /column "(.+?)" is of type (.+?) but expression is of type (.+)/.exec(message);
     if (!match) return null;
     const wanted = typeName(match[2]);
     return {
-      title: `Tipo errado para ${names.show(match[1])}`,
-      text: `${names.show(match[1])} guarda ${wanted}, mas recebeu ${typeName(match[3])}.`,
+      title: `Tipo errado para ${match[1]}`,
+      text: `${match[1]} guarda ${wanted}, mas recebeu ${typeName(match[3])}.`,
       tip: EXAMPLES[wanted] ?? "Confira a ordem dos valores e o tipo da coluna."
     };
   },
@@ -322,7 +321,7 @@ const translators: Record<string, Translator> = {
   },
 
   // GROUP BY
-  "42803": ({ message }, { names }) => {
+  "42803": ({ message }) => {
     const raw = /column "(.+?)" must appear/.exec(message)?.[1];
     if (!raw) {
       return {
@@ -331,7 +330,7 @@ const translators: Record<string, Translator> = {
         tip: "Para filtrar pelo resultado de uma agregação, use HAVING no lugar de WHERE."
       };
     }
-    const column = names.show(raw.split(".").at(-1)!);
+    const column = raw.split(".").at(-1)!;
     return {
       title: `${column} precisa estar no GROUP BY`,
       text: `O comando junta várias linhas em uma, e o banco não sabe qual valor de ${column} mostrar.`,
@@ -347,14 +346,14 @@ const translators: Record<string, Translator> = {
   }),
 
   // Objeto já existe
-  "42P07": ({ message }, { names }) => {
-    const table = names.show(/relation "(.+?)"/.exec(message)?.[1] ?? "");
+  "42P07": ({ message }) => {
+    const table = /relation "(.+?)"/.exec(message)?.[1] ?? "";
     return { title: `${table} já existe`, text: `Já há uma tabela ou view chamada ${table}.`, tip: "Use outro nome ou apague a existente com DROP." };
   },
 
   // Outros objetos dependem deste
-  "2BP01": ({ message }, { names }) => {
-    const table = names.show(/(?:table|view|column) (\S+)/.exec(message)?.[1] ?? "");
+  "2BP01": ({ message }) => {
+    const table = (/(?:table|view|column) ("[^"]+"|\S+)/.exec(message)?.[1] ?? "").replace(/"/g, "");
     return {
       title: `Outras partes do banco dependem de ${table}`,
       text: `Há chaves estrangeiras ou views que usam ${table}, por isso o banco não a apagou.`,

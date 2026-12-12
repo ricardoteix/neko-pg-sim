@@ -24,6 +24,16 @@ node -e 'console.log("#/open?in=" + require("fs").readFileSync("modelo.nkm").toS
 
 Se o aluno já tiver um trabalho salvo, o simulador pergunta antes de trocar.
 
+## Nomes de tabelas e colunas
+
+O banco usa os nomes exatamente como estão no modelo. No PostgreSQL, nomes com maiúsculas, acentos ou espaços precisam de aspas duplas:
+
+```sql
+SELECT nome FROM "Colaborador" WHERE nome = 'Ana';
+```
+
+Nomes só com minúsculas, números e `_`, como `item_pedido`, funcionam sem aspas. Por isso os exemplos são assim, e é o que recomendamos para as aulas. O SQL exportado pelo Neko Model não usa aspas em nomes como `Colaborador`, por isso cria a tabela `colaborador`.
+
 ## Limites
 
 | Item | Limite |

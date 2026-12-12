@@ -30,6 +30,17 @@ O sistema SHALL aceitar a DSL do Neko Model por arquivo `.nkm` ou texto colado, 
 - **WHEN** o modelo não tem nenhuma tabela
 - **THEN** o sistema informa que não há o que criar e mantém o banco atual
 
+### Requirement: Manter os nomes do modelo
+O sistema SHALL criar tabelas, views e colunas com o nome exatamente igual ao do modelo, incluindo maiúsculas e acentos, e SHALL mostrar na interface o nome real guardado no banco.
+
+#### Scenario: Nome com maiúscula
+- **WHEN** o modelo tem a tabela `Colaborador`
+- **THEN** a lista mostra `Colaborador` e `SELECT * FROM "Colaborador"` funciona
+
+#### Scenario: Faltam as aspas
+- **WHEN** o aluno executa `SELECT * FROM Colaborador`
+- **THEN** o sistema explica que o nome precisa de aspas duplas e mostra como escrevê-lo
+
 ### Requirement: Abrir modelo por link
 O sistema SHALL abrir a DSL recebida em `#/open?in=<valor>`, codificada em Base64 ou Base64URL de UTF-8, com ou sem preenchimento `=`.
 

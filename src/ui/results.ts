@@ -1,7 +1,6 @@
 import { MAX_ROWS } from "../engine/limits";
 import type { DbError, ResultSet, RunOutcome } from "../engine/types";
 import type { Explanation } from "../errors/translate";
-import type { Names } from "../model/names";
 import { h, plural } from "./dom";
 import { dataGrid, diffGrid } from "./grid";
 
@@ -13,18 +12,17 @@ export function message(kind: "info" | "error" | "success", title: string, ...te
 export function renderOutcome(
   outcome: RunOutcome,
   explanation: Explanation | null,
-  consequence: string,
-  names: Names
+  consequence: string
 ): HTMLElement {
   const root = h("div", { class: "outcome" });
   if (outcome.error && explanation) root.append(errorMessage(outcome.error, explanation, consequence));
   outcome.results.forEach((result, i) => {
     const position = outcome.results.length > 1 ? `${i + 1}. ` : "";
-    root.append(resultSection(result, position, names));
+    root.append(resultSection(result, position));
   });
   if (outcome.diffs.length) {
     root.append(
-      h("section", { class: "diffs" }, h("h2", {}, "O que mudou"), ...outcome.diffs.map((d) => diffGrid(d, names)))
+      h("section", { class: "diffs" }, h("h2", {}, "O que mudou"), ...outcome.diffs.map((d) => diffGrid(d)))
     );
   }
   return root;
@@ -54,7 +52,7 @@ const WRITES: Record<string, [string, string]> = {
   MERGE: ["linha afetada", "linhas afetadas"]
 };
 
-function resultSection(result: ResultSet, position: string, names: Names): HTMLElement {
+function resultSection(result: ResultSet, position: string): HTMLElement {
   const command = result.command.split(" ")[0];
   const write = WRITES[command];
   const parts: string[] = [];
@@ -71,7 +69,7 @@ function resultSection(result: ResultSet, position: string, names: Names): HTMLE
       ? h("p", { class: "muted" }, "Nenhuma linha atendeu à condição do WHERE.")
       : null,
     result.fields.length
-      ? dataGrid(`Resultado ${position || "do comando"}`, result.fields.map((f) => names.show(f)), result.rows)
+      ? dataGrid(`Resultado ${position || "do comando"}`, result.fields, result.rows)
       : null
   );
 }

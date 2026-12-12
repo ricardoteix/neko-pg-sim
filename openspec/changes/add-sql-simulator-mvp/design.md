@@ -70,6 +70,10 @@ Cópia da v1.13.0 em `vendor/`, com versão e hash registrados. Atualizar é um 
 ### 6. DDL sempre em PostgreSQL
 `generateSQL` recebe `dialect: "postgresql"`, seja qual for o dialeto do modelo. Se o modelo declarar outro, a tela avisa.
 
+Os nomes ficam no banco como estão no modelo. O Neko Model gera `CREATE TABLE Colaborador`, que o Postgres guardaria como `colaborador`; o simulador acrescenta as aspas duplas nas tabelas, nas views e nos dados dos exemplos. Com isso, consultas a nomes com maiúsculas também precisam de aspas. O editor as sugere, e o erro explica quando faltam.
+Os exemplos usam nomes em minúsculas (`colaborador`, `item_pedido`), que funcionam com e sem aspas: quem está começando não precisa pensar nelas.
+**Alternativa:** guardar os nomes em minúsculas e mostrar a grafia do modelo na tela. Foi descartada porque `"Colaborador"` aparecia na lista e não existia no banco.
+
 ### 7. Dados fictícios determinísticos
 Um gerador pseudoaleatório usa como semente um hash das tabelas, colunas e FKs, ignorando posições e cores. As datas partem de uma data base fixa. As tabelas são preenchidas dos pais para os filhos, e a regra de cada coluna vem do nome e, na falta dele, do tipo. Sequências `SERIAL` são ajustadas com `setval`. Se uma tabela falhar, ela e suas dependentes obrigatórias ficam vazias, com aviso, e as demais seguem.
 

@@ -207,7 +207,7 @@ export class App {
 
       const first = workspace.engine!.schema.tables.find((t) => t.kind === "table");
       this.editor.text = `-- Escreva seu SQL aqui e clique em Executar\n${
-        source.example?.firstQuery ?? (first ? `SELECT * FROM ${workspace.model.names.sql(first)};` : "")
+        source.example?.firstQuery ?? (first ? `SELECT * FROM ${first.ident};` : "")
       }\n`;
       this.saveText();
       this.start.hide();
@@ -232,8 +232,8 @@ export class App {
     this.data.replaceChildren(h("p", { class: "empty" }, "Escolha “Ver dados” em uma tabela da lista."));
     this.tabs.select("result");
     this.showDiagram();
-    this.schemaPanel.render(engine!.schema, model.names);
-    this.editor.suggest(engine!.schema, model.names);
+    this.schemaPanel.render(engine!.schema);
+    this.editor.suggest(engine!.schema);
     this.editor.showError(null);
     this.setBusy(false);
   }
@@ -306,7 +306,7 @@ export class App {
       const action = operation === "DELETE" ? "apagar" : "alterar";
       const ok = await confirmDialog(
         `${operation} sem WHERE`,
-        `Este comando pode ${action} todas as linhas de ${table}. Para escolher só algumas, use WHERE.`,
+        `Este comando pode ${action} todas as linhas de ${table.replace(/"/g, "")}. Para escolher só algumas, use WHERE.`,
         `${action[0].toUpperCase()}${action.slice(1)} todas`
       );
       if (!ok) return;
@@ -314,17 +314,16 @@ export class App {
 
     const outcome = await this.execute(sql, true);
     if (!outcome) return;
-    const { names } = this.workspace.model;
     const { schema } = this.workspace.engine;
-    const explanation = outcome.error ? explainError(outcome.error, { sql, schema, names }) : null;
-    this.results.replaceChildren(renderOutcome(outcome, explanation, consequence(outcome, sql), names));
+    const explanation = outcome.error ? explainError(outcome.error, { sql, schema }) : null;
+    this.results.replaceChildren(renderOutcome(outcome, explanation, consequence(outcome, sql)));
     this.results.scrollTop = 0;
     if (explanation?.range && !command) {
       this.editor.showError({ from: explanation.range.from + offset, to: explanation.range.to + offset });
     }
     this.setTx(outcome.tx);
-    this.schemaPanel.render(schema, names);
-    this.editor.suggest(schema, names);
+    this.schemaPanel.render(schema);
+    this.editor.suggest(schema);
   }
 
   /** Executa com tempo limite. Se for interrompido ou o banco cair, reabre e explica; nesse caso devolve null. */
@@ -346,7 +345,7 @@ export class App {
     this.setTx("I");
     try {
       await this.working("Reabrindo o banco…", () => this.workspace!.reopen());
-      this.schemaPanel.render(this.workspace!.engine!.schema, this.workspace!.model.names);
+      this.schemaPanel.render(this.workspace!.engine!.schema);
     } catch {
       this.showWithoutDatabase();
       return;
@@ -392,17 +391,16 @@ export class App {
 
   private async refreshData(): Promise<void> {
     if (this.busy || !this.dataTable || !this.workspace?.engine) return;
-    const { names } = this.workspace.model;
     const table = this.workspace.engine.schema.tables.find((t) => t.name === this.dataTable);
     if (!table || this.tx === "E") {
       const reason = table
         ? "Desfaça a transação com erro para ver os dados."
-        : `${names.show(this.dataTable)} não existe mais neste banco.`;
+        : `${this.dataTable} não existe mais neste banco.`;
       this.data.replaceChildren(h("p", { class: "empty" }, reason));
       return;
     }
-    const pk = table.columns.filter((c) => c.isPk).map((c) => names.sql(c));
-    const sql = `SELECT * FROM ${names.sql(table)}${pk.length ? ` ORDER BY ${pk.join(", ")}` : ""} LIMIT ${MAX_ROWS}`;
+    const pk = table.columns.filter((c) => c.isPk).map((c) => c.ident);
+    const sql = `SELECT * FROM ${table.ident}${pk.length ? ` ORDER BY ${pk.join(", ")}` : ""} LIMIT ${MAX_ROWS}`;
     const outcome = await this.execute(sql, false);
     if (!outcome) return;
     this.setTx(outcome.tx);
@@ -411,12 +409,12 @@ export class App {
       this.data.replaceChildren(message("error", "Não foi possível ler os dados", outcome.error?.message ?? ""));
       return;
     }
-    const name = names.show(table.name);
+    const name = table.name;
     const count = result.count === MAX_ROWS ? `primeiras ${MAX_ROWS} linhas` : plural(result.count, "linha", "linhas");
     this.data.replaceChildren(
       h("p", { class: "result-title" }, h("strong", {}, name), ` · ${count}`),
       h("pre", { class: "query" }, `${sql};`),
-      dataGrid(`Dados de ${name}`, result.fields.map((f) => names.show(f)), result.rows)
+      dataGrid(`Dados de ${name}`, result.fields, result.rows)
     );
     if (result.count === 0) this.data.append(h("p", { class: "muted" }, "Esta tabela está vazia."));
   }

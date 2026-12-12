@@ -1,5 +1,4 @@
 import type { ColumnInfo, SchemaInfo, TableInfo } from "../engine/types";
-import type { Names } from "../model/names";
 import { h } from "./dom";
 
 const SHORT_TYPES: [RegExp, string][] = [
@@ -12,14 +11,14 @@ const SHORT_TYPES: [RegExp, string][] = [
 ];
 const shortType = (type: string) => SHORT_TYPES.reduce((t, [pattern, short]) => t.replace(pattern, short), type);
 
-function columnItem(column: ColumnInfo, table: TableInfo, names: Names): HTMLElement {
+function columnItem(column: ColumnInfo, table: TableInfo): HTMLElement {
   const target = table.foreignKeys.find((fk) => fk.columns.includes(column.name))?.refTable;
   return h(
     "li",
     {},
-    h("span", { class: "column" }, names.show(column.name)),
+    h("span", { class: "column" }, column.name),
     column.isPk && h("abbr", { class: "badge pk", title: "Chave primária" }, "PK"),
-    column.isFk && h("abbr", { class: "badge fk", title: `Chave estrangeira: aponta para ${names.show(target!)}` }, "FK"),
+    column.isFk && h("abbr", { class: "badge fk", title: `Chave estrangeira: aponta para ${target!}` }, "FK"),
     h("span", { class: "type" }, shortType(column.type)),
     column.notNull && !column.isPk && h("span", { class: "required" }, "obrigatório")
   );
@@ -34,9 +33,9 @@ export class SchemaPanel {
     private onShowData: (table: TableInfo) => void
   ) {}
 
-  render(schema: SchemaInfo, names: Names): void {
+  render(schema: SchemaInfo): void {
     const group = (title: string, tables: TableInfo[]) =>
-      tables.length ? [h("h2", {}, title), ...tables.map((t) => this.tableItem(t, names))] : [];
+      tables.length ? [h("h2", {}, title), ...tables.map((t) => this.tableItem(t))] : [];
     const tables = schema.tables.filter((t) => t.kind === "table");
     this.root.replaceChildren(
       ...(tables.length ? [] : [h("h2", {}, "Tabelas"), h("p", { class: "muted" }, "Este banco não tem tabelas.")]),
@@ -45,13 +44,13 @@ export class SchemaPanel {
     );
   }
 
-  private tableItem(table: TableInfo, names: Names): HTMLElement {
-    const name = names.show(table.name);
+  private tableItem(table: TableInfo): HTMLElement {
+    const name = table.name;
     const details = h(
       "details",
       { open: this.open.has(table.name) },
       h("summary", {}, name),
-      h("ul", {}, ...table.columns.map((c) => columnItem(c, table, names)))
+      h("ul", {}, ...table.columns.map((c) => columnItem(c, table)))
     );
     details.addEventListener("toggle", () => {
       if (details.open) this.open.add(table.name);

@@ -36,8 +36,7 @@ export class Workspace {
         const { sql, empty } = await fillTables(engine);
         statements.push(...sql);
         if (empty.length) {
-          const list = empty.map((t) => model.names.show(t)).join(", ");
-          notices.push(`Não foi possível criar dados fictícios para: ${list}. Essas tabelas começam vazias.`);
+          notices.push(`Não foi possível criar dados fictícios para: ${empty.join(", ")}. Essas tabelas começam vazias.`);
         }
       }
       const refresh = refreshViews(engine.schema);
