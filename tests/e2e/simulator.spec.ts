@@ -325,3 +325,20 @@ test("abre o modelo do exemplo no Neko Model", async ({ page, context }) => {
   expect(Buffer.from(value, "base64url").toString()).toBe(readFileSync("exemplos/01-next-agenda.nkm", "utf8"));
   await expect(page.getByRole("banner")).toContainText("NExT Agenda");
 });
+
+test("os desafios ficam à vista em janelas menores e em exemplos abertos por link", async ({ page }) => {
+  const brief = page.getByRole("complementary", { name: "Enunciado" });
+  const dsl = readFileSync("exemplos/02-next-marketplace.nkm", "utf8");
+  await page.setViewportSize({ width: 1093, height: 615 }); // notebook de 1366x768 com zoom de 125%
+  await page.goto(`/#/open?in=${base64url(dsl)}`);
+  await ready(page);
+  await expect(brief.getByRole("heading", { name: "Pratique" })).toBeInViewport();
+  await run(page, "SELECT * FROM colaborador");
+  await expect(result(page)).toContainText("Otávio Reis"); // dados da aula, não os fictícios
+
+  const edited = dsl.replace("cidade: varchar(80)", "cidade: varchar(90)");
+  await page.evaluate((value) => (location.hash = `#/open?in=${value}`), base64url(edited));
+  await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
+  await ready(page);
+  await expect(brief).toContainText("Quais produtos nunca foram vendidos?");
+});

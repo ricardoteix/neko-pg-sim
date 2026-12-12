@@ -18,6 +18,8 @@ import { SchemaPanel } from "./ui/schema-panel";
 import { StartDialog } from "./ui/start-dialog";
 import { Tabs } from "./ui/tabs";
 
+const sameText = (a: string, b: string) => a.replace(/\r/g, "").trim() === b.replace(/\r/g, "").trim();
+
 export class App {
   private workspace: Workspace | null = null;
   private persist = false;
@@ -182,6 +184,11 @@ export class App {
 
   private async import(source: Source): Promise<void> {
     if (this.busy) return;
+    // O modelo de um exemplo que chega por link, arquivo ou texto traz também os dados da aula
+    if (!source.example && source.fill) {
+      const example = EXAMPLES.find((e) => sameText(e.dsl, source.dsl));
+      if (example) source = { dsl: source.dsl, example };
+    }
     if (this.workspace) {
       try {
         buildModel(source.dsl); // não faz sentido perguntar sobre a troca se o modelo tem erro
@@ -221,7 +228,8 @@ export class App {
 
   private showWorkspace(): void {
     const { model, session, engine } = this.workspace!;
-    const example = EXAMPLES.find((e) => e.id === session.exampleId);
+    // Pelo título, o enunciado continua à vista quando o aluno altera o exemplo no Neko Model
+    const example = EXAMPLES.find((e) => e.id === session.exampleId || e.brief.title === model.title);
     this.title.textContent = model.title;
     document.title = `${model.title} · Neko PG Sim`;
     this.brief.hidden = !example;

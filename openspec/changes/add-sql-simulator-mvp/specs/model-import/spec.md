@@ -7,6 +7,14 @@ O sistema SHALL oferecer os exemplos Agenda, Marketplace e Logística, em ordem 
 - **WHEN** o aluno escolhe o exemplo "NExT Agenda"
 - **THEN** o sistema cria as tabelas e views do modelo, insere os dados do exemplo e mostra o minimundo e as perguntas
 
+#### Scenario: Exemplo aberto por link ou arquivo
+- **WHEN** o aluno abre por link, arquivo ou texto o modelo de um dos exemplos
+- **THEN** o sistema mostra também o minimundo, as perguntas e os dados do exemplo
+
+#### Scenario: Janela menor
+- **WHEN** a janela tem a largura de um notebook com zoom
+- **THEN** as perguntas continuam visíveis ao lado do editor
+
 ### Requirement: Importar modelo do Neko Model
 O sistema SHALL aceitar a DSL do Neko Model por arquivo `.nkm` ou texto colado, com no máximo 256 KB.
 

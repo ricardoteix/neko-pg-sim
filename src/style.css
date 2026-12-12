@@ -556,7 +556,16 @@ progress {
   text-align: center;
 }
 
-@media (max-width: 70rem) {
+/* Notebooks com zoom: colunas laterais mais estreitas, mas todas à vista */
+@media (max-width: 76rem) {
+  main {
+    grid-template-columns: 15rem minmax(0, 1fr) 16rem;
+  }
+  main:has(> .brief[hidden]) {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+}
+@media (max-width: 56rem) {
   #app {
     height: auto;
     min-height: 100dvh;
@@ -566,6 +575,9 @@ progress {
     grid-template-columns: minmax(0, 1fr);
   }
   .work {
+    order: -2;
+  }
+  .brief {
     order: -1;
   }
   .editor {
