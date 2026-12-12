@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toDbError } from "../../src/engine/core";
 import { buildModel, explainCreationError, MAX_DSL_BYTES, renderDiagram } from "../../src/model/build";
-import { readModelLink } from "../../src/model/link";
+import { nekoModelLink, readModelLink } from "../../src/model/link";
 import { closest } from "../../src/model/names";
 import { database, readExample } from "./helpers";
 
@@ -74,6 +74,10 @@ describe("readModelLink", () => {
     ["Base64 codificado", encodeURIComponent(base64)],
     ["Base64URL sem =", Buffer.from(dsl).toString("base64url")]
   ])("%s", (_, value) => expect(readModelLink(`#/open?in=${value}`)).toBe(dsl));
+  it("gera um link do Neko Model com o mesmo conteúdo", () => {
+    const value = /\/neko-model\/#\/convert\?in=([\w-]+)&output=SVG&download=false$/.exec(nekoModelLink(dsl))?.[1];
+    expect(readModelLink(`#/open?in=${value}`)).toBe(dsl);
+  });
   it("ignora outros endereços", () => {
     expect(readModelLink("")).toBeNull();
     expect(readModelLink("#/outra")).toBeNull();

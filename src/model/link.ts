@@ -25,3 +25,14 @@ export function readModelLink(hash: string): string | null {
     throw new ModelError(DAMAGED);
   }
 }
+
+/**
+ * Link que mostra o modelo no Neko Model, com a opção de abrir no editor de lá.
+ * O modelo vai depois do "#", parte do endereço que o navegador não envia ao servidor.
+ */
+export function nekoModelLink(dsl: string): string {
+  let binary = "";
+  for (const byte of new TextEncoder().encode(dsl)) binary += String.fromCharCode(byte);
+  const base64url = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `https://ricardoteix.github.io/neko-model/#/convert?in=${base64url}&output=SVG&download=false`;
+}

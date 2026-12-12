@@ -5,7 +5,7 @@ import type { RunOutcome, TableInfo, TxStatus } from "./engine/types";
 import { explainError } from "./errors/translate";
 import { buildModel, renderDiagram } from "./model/build";
 import { EXAMPLES } from "./model/examples";
-import { readModelLink } from "./model/link";
+import { nekoModelLink, readModelLink } from "./model/link";
 import { findWholeTableWrites, hasCommit, splitStatements } from "./sql/tokenizer";
 import { canPersist, deleteOrphans, loadEditor, loadSession, lockTab, saveEditor, saveSession } from "./store/session";
 import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
@@ -251,6 +251,11 @@ export class App {
     const { model } = this.workspace!;
     const previous = this.diagram.querySelector("img")?.src;
     if (previous) URL.revokeObjectURL(previous);
+    const link = h(
+      "a",
+      { class: "button", href: nekoModelLink(this.workspace!.session.dsl), target: "_blank", rel: "noopener" },
+      "Abrir no Neko Model ↗"
+    );
     try {
       // Em <img>, scripts e links dentro do SVG não funcionam
       const url = URL.createObjectURL(new Blob([renderDiagram(model.ast)], { type: "image/svg+xml" }));
@@ -261,11 +266,11 @@ export class App {
         zoom.textContent = large ? "Ajustar à tela" : "Ampliar";
       });
       this.diagram.replaceChildren(
-        h("div", { class: "diagram-bar" }, zoom, h("span", { class: "muted" }, "Este é o modelo importado. Mudanças feitas por SQL não aparecem aqui.")),
+        h("div", { class: "diagram-bar" }, zoom, link, h("span", { class: "muted" }, "Este é o modelo importado. Mudanças feitas por SQL não aparecem aqui.")),
         h("div", { class: "diagram", tabindex: 0, role: "region", "aria-label": "Diagrama" }, image)
       );
     } catch {
-      this.diagram.replaceChildren(h("p", { class: "empty" }, "Não foi possível desenhar o diagrama deste modelo."));
+      this.diagram.replaceChildren(h("p", { class: "empty" }, "Não foi possível desenhar o diagrama deste modelo."), link);
     }
   }
 

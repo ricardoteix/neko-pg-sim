@@ -295,3 +295,15 @@ test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
   await page.getByRole("tab", { name: "Diagrama" }).click();
   await check();
 });
+
+test("abre o modelo do exemplo no Neko Model", async ({ page, context }) => {
+  // Página falsa: o teste não depende do site publicado do Neko Model
+  await context.route("https://ricardoteix.github.io/**", (route) => route.fulfill({ contentType: "text/html", body: "ok" }));
+  await openExample(page);
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  const [tab] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: /Neko Model/ }).click()]);
+  await tab.waitForURL(/neko-model/);
+  const value = /in=([\w-]+)/.exec(new URL(tab.url()).hash)![1]!;
+  expect(Buffer.from(value, "base64url").toString()).toBe(readFileSync("exemplos/01-next-agenda.nkm", "utf8"));
+  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+});

@@ -38,11 +38,16 @@ Após uma execução que altere dados, o sistema SHALL indicar as linhas inserid
 - **THEN** cada uma também traz um texto ou símbolo que indica a operação
 
 ### Requirement: Ver o diagrama
-O sistema SHALL mostrar o diagrama lógico do modelo importado e SHALL informar que ele não acompanha mudanças feitas por SQL.
+O sistema SHALL mostrar o diagrama lógico do modelo importado e SHALL informar que ele não acompanha mudanças feitas por SQL. O sistema SHALL oferecer um link que abre o mesmo modelo no Neko Model, em outra aba.
 
 #### Scenario: Abrir o diagrama
 - **WHEN** o aluno abre o diagrama do exemplo Marketplace
 - **THEN** o sistema mostra as tabelas e os relacionamentos do modelo
+
+#### Scenario: Continuar no Neko Model
+- **WHEN** o aluno escolhe abrir o modelo no Neko Model
+- **THEN** o Neko Model abre em outra aba com o mesmo modelo
+- **AND** o trabalho no simulador continua aberto
 
 ### Requirement: Exibir conteúdo com segurança
 O sistema MUST exibir dados, nomes e mensagens como texto, sem interpretar HTML nem executar scripts.

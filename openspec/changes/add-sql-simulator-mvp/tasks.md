@@ -69,4 +69,4 @@
 - [x] 9.2 Conferir que nenhuma requisição leva dados do aluno
 - [x] 9.3 Escrever o README com uso, formato do link e atualização da biblioteca do Neko Model
 - [x] 9.4 Criar o workflow de testes e publicação no GitHub Pages
-- [ ] 9.5 Com a aprovação do responsável pelo projeto, criar o repositório remoto, publicar e testar o site no ar
+- [x] 9.5 Com a aprovação do responsável pelo projeto, criar o repositório remoto, publicar e testar o site no ar
