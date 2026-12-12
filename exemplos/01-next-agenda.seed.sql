@@ -1,5 +1,5 @@
 -- Pessoas fictícias. Elisa não tem data de nascimento; Davi e Elisa não têm e-mail.
-INSERT INTO Pessoa (id_pessoa, nome, apelido, data_nascimento) VALUES
+INSERT INTO pessoa (id_pessoa, nome, apelido, data_nascimento) VALUES
   (1, 'Ana Souza', 'Aninha', '1998-03-14'),
   (2, 'Bruno Lima', NULL, '2001-11-02'),
   (3, 'Carla Dias', 'Cacá', '1985-07-30'),
@@ -7,14 +7,14 @@ INSERT INTO Pessoa (id_pessoa, nome, apelido, data_nascimento) VALUES
   (5, 'Elisa Nunes', 'Lili', NULL),
   (6, 'Fábio Melo', NULL, '1972-12-05');
 
-INSERT INTO Email (id_email, id_pessoa, endereco) VALUES
+INSERT INTO email (id_email, id_pessoa, endereco) VALUES
   (1, 1, 'ana.souza@exemplo.com'),
   (2, 1, 'ana.trabalho@exemplo.com'),
   (3, 2, 'bruno.lima@exemplo.com'),
   (4, 3, 'carla.dias@exemplo.com'),
   (5, 6, 'fabio.melo@exemplo.com');
 
-INSERT INTO Telefone (id_telefone, id_pessoa, numero, tipo) VALUES
+INSERT INTO telefone (id_telefone, id_pessoa, numero, tipo) VALUES
   (1, 1, '(00) 90000-0001', 'celular'),
   (2, 1, '(00) 3000-0001', 'trabalho'),
   (3, 2, '(00) 90000-0002', 'celular'),

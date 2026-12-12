@@ -15,7 +15,7 @@ Uma agenda guarda pessoas. Cada pessoa tem nome, **pode ter um apelido** e uma d
 **Decisões do modelo**
 
 - E-mails e telefones são multivalorados, por isso viram tabelas.
-- A idade muda sozinha com o tempo, por isso não é coluna de `Pessoa`. Ela aparece na view `vw_pessoa_idade`.
+- A idade muda sozinha com o tempo, por isso não é coluna de `pessoa`. Ela aparece na view `vw_pessoa_idade`.
 - Apelido e data de nascimento aceitam `NULL`. Sem a data, a idade também é `NULL`.
 
 **Perguntas para responder com SQL**
@@ -35,9 +35,9 @@ O tempo de casa **e o total do pedido** não são armazenados, pois são calcula
 **Decisões do modelo**
 
 - A loja é uma só, por isso não vira tabela.
-- `ColaboradorFormacao` e `ItemPedido` são tabelas associativas (N:M) com atributos próprios.
-- `Dependente` é entidade fraca: o número do dependente só identifica alguém junto com o colaborador.
-- `preco_unitario` não é repetição de `Produto.preco`: ele preserva o valor da venda quando o preço muda.
+- `colaborador_formacao` e `item_pedido` são tabelas associativas (N:M) com atributos próprios.
+- `dependente` é entidade fraca: o número do dependente só identifica alguém junto com o colaborador.
+- `preco_unitario` não é repetição de `produto.preco`: ele preserva o valor da venda quando o preço muda.
 - Todo pedido deveria ter ao menos um item, como mostra o `(1,n)`. O banco não garante isso só com FK.
 
 **Perguntas para responder com SQL**
@@ -57,10 +57,10 @@ Os coordenadores acompanham as entregas por e-mail e podem ligar para o entregad
 
 **Decisões do modelo**
 
-- Na especialização, `Coordenador` e `Entregador` usam a mesma chave de `Colaborador`.
-- `id_veiculo` é obrigatório e único em `Entregador`. É isso que torna a relação 1:1.
-- `Entrega` liga pacotes e rotas (N:M), o que permite novas tentativas.
-- `Ocorrencia` aponta para `Entrega` com uma FK composta (`id_rota`, `id_pacote`).
+- Na especialização, `coordenador` e `entregador` usam a mesma chave de `colaborador`.
+- `id_veiculo` é obrigatório e único em `entregador`. É isso que torna a relação 1:1.
+- `entrega` liga pacotes e rotas (N:M), o que permite novas tentativas.
+- `ocorrencia` aponta para `entrega` com uma FK composta (`id_rota`, `id_pacote`).
 
 **Regras que o modelo não garante sozinho**
 

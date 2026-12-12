@@ -27,7 +27,7 @@ export const EXAMPLES: Example[] = [
     dsl: agendaDsl,
     seed: agendaSeed,
     brief: briefs[0],
-    firstQuery: "SELECT * FROM Pessoa;"
+    firstQuery: "SELECT * FROM pessoa;"
   },
   {
     id: "marketplace",
@@ -36,7 +36,7 @@ export const EXAMPLES: Example[] = [
     dsl: marketplaceDsl,
     seed: marketplaceSeed,
     brief: briefs[1],
-    firstQuery: "SELECT nome, preco FROM Produto;"
+    firstQuery: "SELECT nome, preco FROM produto;"
   },
   {
     id: "logistica",
@@ -45,6 +45,6 @@ export const EXAMPLES: Example[] = [
     dsl: logisticaDsl,
     seed: logisticaSeed,
     brief: briefs[2],
-    firstQuery: "SELECT * FROM Rota;"
+    firstQuery: "SELECT * FROM rota;"
   }
 ];

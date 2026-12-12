@@ -8,7 +8,7 @@ dialeto postgresql
 
 // ---------- Equipe (especialização) ----------
 
-tabela Colaborador [pos: 660, 170] {
+tabela colaborador [pos: 660, 170] {
   id_colaborador: int [pk, not null]
   nome: varchar(100) [not null]
   cpf: char(11) [not null, unique]
@@ -17,19 +17,19 @@ tabela Colaborador [pos: 660, 170] {
 }
 
 // A PK da subclasse é também FK para a superclasse
-tabela Coordenador [pos: 240, 420] {
-  id_colaborador: int [pk, fk -> Colaborador.id_colaborador, not null]
+tabela coordenador [pos: 240, 420] {
+  id_colaborador: int [pk, fk -> colaborador.id_colaborador, not null]
   turno: varchar(20) [not null]
 }
 
 // id_veiculo obrigatório e único = relacionamento 1:1
-tabela Entregador [pos: 1080, 420] {
-  id_colaborador: int [pk, fk -> Colaborador.id_colaborador, not null]
+tabela entregador [pos: 1080, 420] {
+  id_colaborador: int [pk, fk -> colaborador.id_colaborador, not null]
   cnh: varchar(11) [not null, unique]
-  id_veiculo: int [fk -> Veiculo.id_veiculo, not null, unique]
+  id_veiculo: int [fk -> veiculo.id_veiculo, not null, unique]
 }
 
-tabela Veiculo [pos: 1560, 420] {
+tabela veiculo [pos: 1560, 420] {
   id_veiculo: int [pk, not null]
   placa: char(7) [not null, unique]
   tipo: varchar(20) [not null]
@@ -37,82 +37,82 @@ tabela Veiculo [pos: 1560, 420] {
   tem_adesivo: boolean [not null]
 }
 
-Colaborador ||--o| Coordenador : "pode ser"
-Colaborador ||--o| Entregador : "pode ser"
-Veiculo ||..o| Entregador : "usado por"
+colaborador ||--o| coordenador : "pode ser"
+colaborador ||--o| entregador : "pode ser"
+veiculo ||..o| entregador : "usado por"
 
 // ---------- Operação do dia ----------
 
-tabela Rota [pos: 660, 680] {
+tabela rota [pos: 660, 680] {
   id_rota: int [pk, not null]
   data_rota: date [not null]
   regiao: varchar(60) [not null]
   qtd_pacotes_prevista: int [not null]
-  id_entregador: int [fk -> Entregador.id_colaborador, not null]
-  id_coordenador: int [fk -> Coordenador.id_colaborador, not null]
+  id_entregador: int [fk -> entregador.id_colaborador, not null]
+  id_coordenador: int [fk -> coordenador.id_colaborador, not null]
 }
 
 // Um pacote pode voltar em outra rota quando a entrega falha
-tabela Entrega [pos: 660, 1010] {
-  id_rota: int [pk, fk -> Rota.id_rota, not null]
-  id_pacote: int [pk, fk -> Pacote.id_pacote, not null]
+tabela entrega [pos: 660, 1010] {
+  id_rota: int [pk, fk -> rota.id_rota, not null]
+  id_pacote: int [pk, fk -> pacote.id_pacote, not null]
   ordem_parada: int [not null]
   status: varchar(20) [not null]
   finalizada_em: timestamp
 }
 
-// FK composta: aponta para a chave inteira de Entrega
-tabela Ocorrencia [pos: 180, 1010] {
+// FK composta: aponta para a chave inteira de entrega
+tabela ocorrencia [pos: 180, 1010] {
   id_ocorrencia: int [pk, not null]
-  id_rota: int [fk -> Entrega.id_rota, not null]
-  id_pacote: int [fk -> Entrega.id_pacote, not null]
+  id_rota: int [fk -> entrega.id_rota, not null]
+  id_pacote: int [fk -> entrega.id_pacote, not null]
   tipo: varchar(40) [not null]
   descricao: text
   aberta_em: timestamp [not null]
   resolvida_em: timestamp
 }
 
-tabela Pacote [pos: 1140, 1010] {
+tabela pacote [pos: 1140, 1010] {
   id_pacote: int [pk, not null]
   codigo_rastreio: varchar(20) [not null, unique]
   peso_kg: decimal(6,2) [not null]
   endereco_entrega: varchar(200) [not null]
-  id_cliente: int [fk -> Cliente.id_cliente, not null]
-  id_loja: int [fk -> LojaParceira.id_loja, not null]
+  id_cliente: int [fk -> cliente.id_cliente, not null]
+  id_loja: int [fk -> loja_parceira.id_loja, not null]
 }
 
-tabela Cliente [pos: 1620, 890] {
+tabela cliente [pos: 1620, 890] {
   id_cliente: int [pk, not null]
   nome: varchar(100) [not null]
   telefone: varchar(20)
 }
 
-tabela LojaParceira [pos: 1620, 1130] {
+tabela loja_parceira [pos: 1620, 1130] {
   id_loja: int [pk, not null]
   nome: varchar(100) [not null]
   cnpj: char(14) [not null, unique]
 }
 
-Entregador ||..o{ Rota : "percorre"
-Coordenador ||..o{ Rota : "acompanha"
-Rota ||--o{ Entrega : "inclui"
-Pacote ||--o{ Entrega : "sai em"
-Entrega ||..o{ Ocorrencia : "gera"
-Cliente ||..o{ Pacote : "recebe"
-LojaParceira ||..o{ Pacote : "envia"
+entregador ||..o{ rota : "percorre"
+coordenador ||..o{ rota : "acompanha"
+rota ||--o{ entrega : "inclui"
+pacote ||--o{ entrega : "sai em"
+entrega ||..o{ ocorrencia : "gera"
+cliente ||..o{ pacote : "recebe"
+loja_parceira ||..o{ pacote : "envia"
 
 // LEFT JOIN mantém na lista as rotas ainda sem entregas
 visao vw_andamento_rota [pos: 1140, 730] {
   id_rota: int
   qtd_pacotes_prevista: int
   entregues: bigint
-  as: "SELECT r.id_rota, r.qtd_pacotes_prevista, COUNT(e.id_pacote) AS entregues FROM Rota r LEFT JOIN Entrega e ON e.id_rota = r.id_rota AND e.status = 'entregue' GROUP BY r.id_rota, r.qtd_pacotes_prevista"
+  as: "SELECT r.id_rota, r.qtd_pacotes_prevista, COUNT(e.id_pacote) AS entregues FROM rota r LEFT JOIN entrega e ON e.id_rota = r.id_rota AND e.status = 'entregue' GROUP BY r.id_rota, r.qtd_pacotes_prevista"
 }
 
-Rota ..> vw_andamento_rota
-Entrega ..> vw_andamento_rota
+rota ..> vw_andamento_rota
+entrega ..> vw_andamento_rota
 
 nota N1 "Regra: veículo branco e com adesivo.\nAs colunas permitem achar quem está fora do padrão." [pos: 1560, 200]
-N1 .. Veiculo
+N1 .. veiculo
 nota N2 "status: pendente, entregue ou falhou" [pos: 660, 1200]
-N2 .. Entrega
+N2 .. entrega
