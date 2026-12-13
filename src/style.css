@@ -14,6 +14,13 @@
   --ok-soft: #e4f4ea;
   --warn: #8a4b00;
   --warn-soft: #fdf0d5;
+  /* Gráficos: a ordem foi conferida para daltonismo e contraste com o fundo branco */
+  --series-1: #2a78d6;
+  --series-2: #c2371f;
+  --series-3: #16976a;
+  --series-4: #4a3aa7;
+  --series-5: #b7791f;
+  --series-6: #d55181;
   --sans: "Outfit Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
   color-scheme: light;
@@ -325,6 +332,12 @@ summary {
 .result-title {
   margin-bottom: 0.4rem;
 }
+div.result-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+}
 .query {
   margin: 0 0 0.6rem;
   padding: 0.5rem 0.75rem;
@@ -421,6 +434,140 @@ tr.deleted td {
 .message pre {
   margin: 0.35rem 0 0;
   white-space: pre-wrap;
+}
+
+/* Gráficos */
+.toggle {
+  display: flex;
+}
+.toggle button {
+  border-radius: 0;
+}
+.toggle button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+.toggle button:last-child {
+  margin-left: -1px;
+  border-radius: 0 6px 6px 0;
+}
+.toggle button[aria-pressed="true"],
+.toggle button[aria-pressed="true"]:hover {
+  border-color: var(--text);
+  background: var(--text);
+  color: #fff;
+}
+.chart > * + * {
+  margin-top: 0.7rem;
+}
+.chart-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+.chart-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  font-size: 0.875rem;
+}
+.chart-options select {
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.chart figure {
+  max-width: 44rem;
+  margin-inline: 0;
+}
+.chart figcaption {
+  margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+.chart svg {
+  display: block;
+  fill: var(--text);
+  font: 400 14px var(--sans);
+}
+.chart .axis {
+  stroke: var(--line);
+}
+.chart .base {
+  stroke: var(--line-strong);
+}
+.chart .tick {
+  fill: var(--muted);
+  font-size: 12px;
+}
+.chart .stroke {
+  fill: none;
+  stroke: var(--series);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.chart .mark {
+  fill: var(--series);
+}
+.chart .ring {
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.chart .halo {
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-linejoin: round;
+  stroke-width: 4;
+  pointer-events: none;
+}
+.chart .hit {
+  fill: transparent;
+}
+.chart .hit:hover {
+  fill: rgb(15 30 54 / 0.07);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+  padding: 0;
+  font-size: 0.875rem;
+  list-style: none;
+}
+.legend li {
+  overflow-wrap: anywhere;
+}
+.legend li::before {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.4rem;
+  border-radius: 3px;
+  background: var(--series);
+  content: "";
+  forced-color-adjust: none;
+}
+.pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+.pie .legend {
+  flex: 1 1 12rem;
+  flex-direction: column;
+}
+.big-number {
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
 }
 
 .diagram-bar {

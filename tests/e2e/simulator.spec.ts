@@ -312,6 +312,11 @@ test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
   await check();
   await page.getByRole("tab", { name: "Diagrama" }).click();
   await check();
+  await run(page, "SELECT tipo, COUNT(*) FROM telefone GROUP BY tipo; SELECT nome FROM pessoa");
+  for (const button of await result(page).getByRole("button", { name: "Gráfico" }).all()) await button.click();
+  await check();
+  await result(page).getByRole("combobox", { name: "Tipo" }).selectOption("Pizza");
+  await check();
 });
 
 test("abre o modelo do exemplo no Neko Model", async ({ page, context }) => {
@@ -341,4 +346,57 @@ test("os desafios ficam à vista em janelas menores e em exemplos abertos por li
   await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
   await ready(page);
   await expect(brief).toContainText("Quais produtos nunca foram vendidos?");
+});
+
+test("mostra o resultado como gráfico e permite ajustá-lo", async ({ page }) => {
+  await openExample(page, "Marketplace");
+  await run(page, "SELECT nome, preco, estoque FROM produto ORDER BY id_produto; SELECT status, COUNT(*) AS total FROM pedido GROUP BY status");
+  const [first, second] = [result(page).locator(".result").nth(0), result(page).locator(".result").nth(1)];
+  await expect(first.getByRole("table")).toBeVisible(); // a tabela vem primeiro
+
+  await first.getByRole("button", { name: "Gráfico" }).press("Enter");
+  await expect(first.getByRole("img", { name: /barras: preco por nome/ })).toContainText("Monitor 24 polegadas");
+  await expect(first.locator("svg")).toContainText("899.00");
+  await expect(first.getByRole("table")).toBeHidden();
+  await expect(second.getByRole("table")).toBeVisible();
+
+  await first.getByLabel("Medida").selectOption("estoque");
+  await expect(first.getByRole("img", { name: /estoque por nome/ })).toBeVisible();
+  await expect(first.getByLabel("Medida")).toBeFocused();
+  await first.getByRole("button", { name: "Tabela" }).click();
+  await expect(first.getByRole("cell", { name: "899.00" })).toBeVisible();
+
+  await second.getByRole("button", { name: "Gráfico" }).click();
+  await second.getByLabel("Tipo").selectOption("Pizza");
+  await expect(second.getByRole("listitem").filter({ hasText: "pago" })).toContainText("2 (33,3%)");
+
+  await run(page, "SELECT nome FROM produto; SELECT nome FROM produto WHERE false; UPDATE produto SET estoque = 1 WHERE id_produto = 1 RETURNING nome, estoque");
+  await expect(result(page).getByRole("button", { name: "Gráfico" })).toHaveCount(1); // só o SELECT com linhas
+  await result(page).getByRole("button", { name: "Gráfico" }).click();
+  await expect(result(page)).toContainText("Sem gráfico para este resultado");
+});
+
+test("HTML em rótulo de gráfico aparece como texto", async ({ page }) => {
+  const attack = "<img src=x onerror=window.hacked=1>";
+  await openExample(page);
+  await run(page, `SELECT * FROM (VALUES ('${attack}', 1), ('b', 2)) t ("${attack}", total)`);
+  await result(page).getByRole("button", { name: "Gráfico" }).click();
+  await expect(result(page).locator("svg")).toContainText(attack);
+  await result(page).getByLabel("Tipo").selectOption("Pizza");
+  await expect(result(page).locator(".legend")).toContainText(attack);
+  expect(await page.evaluate(() => (window as { hacked?: number }).hacked)).toBeUndefined();
+});
+
+test("o gráfico cabe na tela do celular", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await openExample(page, "Marketplace");
+  await run(page, "SELECT nome, preco FROM produto");
+  await result(page).getByRole("button", { name: "Gráfico" }).click();
+  await expect(result(page).locator("svg")).toContainText("Introdução a SQL");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  const overflow = await result(page).locator("svg").evaluate((svg) => {
+    const box = svg.getBoundingClientRect();
+    return [...svg.querySelectorAll("text")].filter((t) => t.getBoundingClientRect().right > box.right + 1 || t.getBoundingClientRect().left < box.left - 1).length;
+  });
+  expect(overflow).toBe(0);
 });

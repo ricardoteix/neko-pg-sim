@@ -4,7 +4,7 @@ Versão ampliada dos textos de [detalhe.md](./detalhe.md). Os trechos em **negri
 
 | Nível | Minimundo | Modelo | O que dá para praticar |
 |---|---|---|---|
-| 1 | NExT Agenda | [01-next-agenda.nkm](./01-next-agenda.nkm) | `INSERT`, `SELECT`, `WHERE`, `NULL`, primeiro `JOIN` (1:N) |
+| 1 | NExT Agenda | [01-next-agenda.nkm](./01-next-agenda.nkm) | `INSERT`, `SELECT`, `WHERE`, `NULL`, primeiro `JOIN` (1:N), primeiro `GROUP BY` |
 | 2 | NExT Marketplace | [02-next-marketplace.nkm](./02-next-marketplace.nkm) | N:M, `GROUP BY`, `LEFT JOIN`, autorrelacionamento |
 | 3 | NExT Logística | [03-next-logistica.nkm](./03-next-logistica.nkm) | Especialização, 1:1, FK composta, datas com hora |
 
@@ -23,6 +23,7 @@ Uma agenda guarda pessoas. Cada pessoa tem nome, **pode ter um apelido** e uma d
 1. Quais pessoas não têm apelido?
 2. Quais são os celulares de cada pessoa?
 3. Quem não tem nenhum e-mail cadastrado?
+4. Quantos telefones há de cada tipo? Use GROUP BY e veja o resultado como gráfico.
 
 ## 2. NExT Marketplace
 
@@ -46,6 +47,7 @@ O tempo de casa **e o total do pedido** não são armazenados, pois são calcula
 2. Qual é o nome de cada colaborador e o do seu supervisor, incluindo quem não tem?
 3. Quais produtos nunca foram vendidos?
 4. Quanto cada categoria faturou, sem contar pedidos cancelados?
+5. Quanto a loja faturou em cada mês, sem contar pedidos cancelados? Para obter o mês, use date_trunc('month', data_pedido)::date e veja o resultado como gráfico.
 
 ## 3. NExT Logística
 
@@ -74,3 +76,4 @@ Os coordenadores acompanham as entregas por e-mail e podem ligar para o entregad
 2. Quais pacotes precisaram de mais de uma tentativa?
 3. Em cada rota, quantos pacotes foram entregues em relação ao previsto?
 4. Quais ocorrências ainda não foram resolvidas, e qual é o telefone do entregador?
+5. Quantas entregas há em cada situação (pendente, entregue, falhou)? Veja o resultado como gráfico.

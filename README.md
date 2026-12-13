@@ -7,6 +7,7 @@ Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko 
 - **Dados fictícios** iguais para toda a turma: o mesmo modelo sempre gera as mesmas linhas.
 - **Erros explicados em português**, com o trecho marcado no editor.
 - **Antes e depois**: cada comando mostra as linhas inseridas, alteradas e excluídas.
+- **Resultado como gráfico**: número em destaque, barras, linha ou pizza, com o tipo sugerido pelas colunas do `SELECT`.
 
 Modelos, SQL e dados ficam no navegador do aluno. Nada é enviado a servidores.
 
@@ -34,6 +35,19 @@ SELECT nome FROM "Colaborador" WHERE nome = 'Ana';
 
 Nomes só com minúsculas, números e `_`, como `item_pedido`, funcionam sem aspas. Por isso os exemplos são assim, e é o que recomendamos para as aulas. O SQL exportado pelo Neko Model não usa aspas em nomes como `Colaborador`, por isso cria a tabela `colaborador`.
 
+## Gráficos
+
+Todo `SELECT` com linhas pode ser visto como tabela ou gráfico. A sugestão depende das colunas:
+
+| Resultado | Gráfico |
+|---|---|
+| Uma linha com um número | Número em destaque |
+| Um rótulo e um número | Barras, com pizza como opção até 6 partes |
+| Uma data e um número | Linha |
+| Um rótulo e 2 ou 3 números parecidos | Barras agrupadas |
+
+O gráfico não soma nem junta linhas. Se um rótulo se repete, o simulador explica que falta um `GROUP BY`. Colunas com nome de PK ou FK, e as de ano, mês ou dia, servem só de rótulo.
+
 ## Limites
 
 | Item | Limite |
@@ -41,6 +55,7 @@ Nomes só com minúsculas, números e `_`, como `item_pedido`, funcionam sem asp
 | Tamanho do modelo | 256 KB |
 | Tempo de cada execução | 10 segundos |
 | Linhas mostradas por resultado | 500 |
+| Gráfico de barras | 30 linhas |
 | Tabelas com destaque de mudanças | até 1.000 linhas e com chave primária |
 
 - O SQL é sempre PostgreSQL, mesmo que o modelo indique MySQL ou SQLite.
@@ -68,12 +83,13 @@ npm run build      # gera dist/
 | `src/errors` | explicação dos erros pelo código do PostgreSQL |
 | `src/sql` | separação de comandos e aviso de `UPDATE`/`DELETE` sem `WHERE` |
 | `src/store` | trabalho salvo no navegador |
+| `src/chart` | escolha e desenho dos gráficos |
 | `src/ui` | interface |
 | `exemplos` | modelos, dados e textos das aulas, usados pelo site |
 
 ### Alterar um exemplo
 
-Edite os arquivos em `exemplos/`. O texto e as perguntas vêm de `minimundos.md`. Ao mudar uma pergunta, atualize a resposta em `tests/unit/examples.test.ts`: o teste confere se os dados dão resultado a cada uma.
+Edite os arquivos em `exemplos/`. O texto e as perguntas vêm de `minimundos.md`. Ao mudar uma pergunta, atualize a resposta em `tests/unit/examples.test.ts`: o teste confere se os dados dão resultado a cada uma e se a última rende gráfico.
 
 ### Atualizar a biblioteca do Neko Model
 

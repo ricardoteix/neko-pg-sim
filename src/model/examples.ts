@@ -23,7 +23,7 @@ export const EXAMPLES: Example[] = [
   {
     id: "agenda",
     level: 1,
-    topics: "Primeiras consultas, NULL e JOIN",
+    topics: "Primeiras consultas, NULL, JOIN e GROUP BY",
     dsl: agendaDsl,
     seed: agendaSeed,
     brief: briefs[0],

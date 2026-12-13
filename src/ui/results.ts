@@ -1,6 +1,7 @@
 import { MAX_ROWS } from "../engine/limits";
-import type { DbError, ResultSet, RunOutcome } from "../engine/types";
+import type { DbError, ResultSet, RunOutcome, SchemaInfo } from "../engine/types";
 import type { Explanation } from "../errors/translate";
+import { chartToggle } from "./chart-view";
 import { h, plural } from "./dom";
 import { dataGrid, diffGrid } from "./grid";
 
@@ -18,7 +19,7 @@ export function renderOutcome(
   if (outcome.error && explanation) root.append(errorMessage(outcome.error, explanation, consequence));
   outcome.results.forEach((result, i) => {
     const position = outcome.results.length > 1 ? `${i + 1}. ` : "";
-    root.append(resultSection(result, position));
+    root.append(resultSection(result, position, outcome.schema));
   });
   if (outcome.diffs.length) {
     root.append(
@@ -52,7 +53,7 @@ const WRITES: Record<string, [string, string]> = {
   MERGE: ["linha afetada", "linhas afetadas"]
 };
 
-function resultSection(result: ResultSet, position: string): HTMLElement {
+function resultSection(result: ResultSet, position: string, schema: SchemaInfo): HTMLElement {
   const command = result.command.split(" ")[0];
   const write = WRITES[command];
   const parts: string[] = [];
@@ -61,15 +62,23 @@ function resultSection(result: ResultSet, position: string): HTMLElement {
   else parts.push("executado");
   if (result.count > MAX_ROWS && result.rows.length) parts.push(`mostrando as primeiras ${MAX_ROWS}`);
 
+  const name = `Resultado ${position || "do comando"}`;
+  const grid = result.fields.length ? dataGrid(name, result.fields, result.rows) : null;
+  const chart = grid && command === "SELECT" && result.rows.length ? chartToggle(name, result, schema, grid) : null;
+
   return h(
     "section",
     { class: "result" },
-    h("p", { class: "result-title" }, h("strong", {}, `${position}${result.command || "Comando"}`), ` · ${parts.join(", ")}`),
+    h(
+      "div",
+      { class: "result-title" },
+      h("p", {}, h("strong", {}, `${position}${result.command || "Comando"}`), ` · ${parts.join(", ")}`),
+      chart?.toggle
+    ),
     write && result.count === 0 && command !== "INSERT"
       ? h("p", { class: "muted" }, "Nenhuma linha atendeu à condição do WHERE.")
       : null,
-    result.fields.length
-      ? dataGrid(`Resultado ${position || "do comando"}`, result.fields, result.rows)
-      : null
+    grid,
+    chart?.view
   );
 }

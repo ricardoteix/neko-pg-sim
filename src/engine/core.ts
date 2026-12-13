@@ -145,6 +145,7 @@ function toResultSet(result: Results): ResultSet {
   return {
     command,
     fields: result.fields.map((f) => f.name),
+    types: result.fields.map((f) => f.dataTypeID),
     rows: rows.slice(0, MAX_ROWS),
     count: result.fields.length ? rows.length : (result.rowCount ?? result.affectedRows ?? 0)
   };

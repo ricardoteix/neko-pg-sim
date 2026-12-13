@@ -37,6 +37,8 @@ export type Cell = string | null;
 export interface ResultSet {
   command: string;
   fields: string[];
+  /** Tipo de cada coluna, pelo código (OID) do Postgres. */
+  types: number[];
   rows: Cell[][];
   /** Total de linhas devolvidas ou afetadas. */
   count: number;
