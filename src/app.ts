@@ -5,18 +5,24 @@ import type { RunOutcome, TableInfo, TxStatus } from "./engine/types";
 import { explainError } from "./errors/translate";
 import { buildModel, renderDiagram } from "./model/build";
 import { EXAMPLES } from "./model/examples";
-import { nekoModelLink, readModelLink } from "./model/link";
+import { nekoModelLink, readModelLink, simulatorLink } from "./model/link";
 import { findWholeTableWrites, hasCommit, splitStatements } from "./sql/tokenizer";
 import { canPersist, deleteOrphans, loadEditor, loadSession, lockTab, saveEditor, saveSession } from "./store/session";
+import { fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
 import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
+import { showAbout, showLink } from "./ui/about";
 import { renderBrief } from "./ui/brief-panel";
 import { confirmDialog, h, plural } from "./ui/dom";
 import { Editor } from "./ui/editor";
 import { dataGrid } from "./ui/grid";
+import { Menu, type MenuSection } from "./ui/menu";
 import { message, renderOutcome } from "./ui/results";
 import { SchemaPanel } from "./ui/schema-panel";
 import { StartDialog } from "./ui/start-dialog";
 import { Tabs } from "./ui/tabs";
+
+/** Acima disto, alguns aplicativos de mensagem cortam o link. */
+const LONG_LINK = 2000;
 
 const sameText = (a: string, b: string) => a.replace(/\r/g, "").trim() === b.replace(/\r/g, "").trim();
 
@@ -41,9 +47,8 @@ export class App {
   private loading = h("div", { class: "loading", role: "status", hidden: true }, this.loadingText, this.progress);
   private editorHost = h("div", { class: "editor" });
 
-  private openButton = this.button("Abrir modelo", () => this.start.show(false));
+  private menu = new Menu(() => this.menuSections());
   private resetButton = this.button("Restaurar dados", () => void this.reset());
-  private downloadButton = this.button("Baixar SQL", () => this.download());
   private runButton = this.button("Executar", () => void this.run(), "primary");
   private stopButton = this.button("Interromper", () => this.workspace?.engine?.terminate("user"), "danger");
 
@@ -63,10 +68,11 @@ export class App {
       h(
         "header",
         {},
+        this.menu.root,
         h("img", { src: "./icon.png", alt: "", width: 36, height: 36 }),
         h("h1", { class: "brand" }, "Neko PG Sim"),
         this.title,
-        h("div", { class: "actions" }, this.openButton, this.resetButton, this.downloadButton)
+        h("div", { class: "actions" }, this.resetButton)
       ),
       h("div", {}, this.storageNotice, this.notices),
       h(
@@ -197,7 +203,7 @@ export class App {
       }
       const replace = await confirmDialog(
         "Trocar de modelo?",
-        "O banco atual e o texto do editor serão substituídos. Baixe o seu SQL antes, se quiser guardá-lo.",
+        "O banco atual e o texto do editor serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
         "Trocar modelo"
       );
       if (!replace) return;
@@ -250,7 +256,7 @@ export class App {
     this.title.textContent = this.workspace!.model.title;
     this.showDiagram();
     this.results.replaceChildren(
-      message("info", "Sem banco de dados", "Seu SQL continua no editor. Use “Restaurar dados” para recriar o banco ou “Abrir modelo” para trocar.")
+      message("info", "Sem banco de dados", "Seu SQL continua no editor. Use “Restaurar dados” para recriar o banco ou, no menu, “Abrir exemplo ou modelo” para trocar.")
     );
     this.setBusy(false);
   }
@@ -427,6 +433,66 @@ export class App {
     if (result.count === 0) this.data.append(h("p", { class: "muted" }, "Esta tabela está vazia."));
   }
 
+  // ---------- Menu ----------
+
+  private menuSections(): MenuSection[] {
+    const { session, model } = this.workspace ?? {};
+    const noModel = session ? null : "Abra um modelo primeiro.";
+    const parts = session && splitInitialSql(session, model!.ddl);
+    const name = fileName(model?.title ?? "");
+    const noParts = noModel ?? (parts ? null : "Neste trabalho, só o arquivo único está disponível.");
+    const initial = (kind: InitialSql, suffix: string, sql = "") => () =>
+      this.download(`${name}${suffix}.sql`, initialSqlFile(kind, model!.title, sql));
+
+    return [
+      {
+        title: "Modelo",
+        items: [
+          {
+            icon: "📂",
+            label: "Abrir exemplo ou modelo",
+            action: () => this.start.show(!this.workspace),
+            unavailable: this.busy && "Espere a execução terminar."
+          },
+          { icon: "💾", label: "Baixar modelo (.nkm)", action: () => this.download(`${name}.nkm`, session!.dsl), unavailable: noModel },
+          { icon: "🔗", label: "Copiar link do modelo", action: () => void this.copyLink(), unavailable: noModel },
+          { icon: "↗️", label: "Abrir no Neko Model", action: { href: session ? nekoModelLink(session.dsl) : "" }, unavailable: noModel }
+        ]
+      },
+      {
+        title: "Baixar SQL",
+        items: [
+          {
+            icon: "📝",
+            label: "Meu SQL (editor)",
+            action: () => this.download("meu-sql.sql", this.editor.text),
+            unavailable: !this.editor.text.trim() && "O editor está vazio."
+          },
+          { icon: "📦", label: "Criação + dados iniciais", action: initial("all", "", session?.initialSql), unavailable: noModel },
+          { icon: "🧱", label: "Só a criação das tabelas", action: initial("ddl", "-criacao", parts?.ddl), unavailable: noParts },
+          {
+            icon: "🌱",
+            label: "Só os dados iniciais",
+            action: initial("data", "-dados", parts?.data),
+            unavailable: noParts ?? (!hasRows(parts!.data) && "O modelo começou sem dados.")
+          }
+        ]
+      },
+      { title: "Sobre", items: [{ icon: "ℹ️", label: "Sobre o Neko PG Sim", action: showAbout }] }
+    ];
+  }
+
+  private async copyLink(): Promise<void> {
+    const url = simulatorLink(location.origin + location.pathname, this.workspace!.session.dsl);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      return showLink(url);
+    }
+    const long = url.length > LONG_LINK ? " Como é longo, alguns aplicativos podem cortá-lo: se não abrir, envie o arquivo .nkm." : "";
+    this.notify(`Link copiado. Ele leva só o modelo, sem o seu SQL nem as mudanças nos dados.${long}`);
+  }
+
   // ---------- Apoio ----------
 
   private button(label: string, onClick: () => void, kind = ""): HTMLButtonElement {
@@ -434,6 +500,7 @@ export class App {
   }
 
   private notify(text: string): void {
+    for (const old of [...this.notices.children]) if (old.firstChild?.textContent === text) old.remove();
     const notice = h("div", { class: "notice" }, h("span", {}, text));
     notice.append(this.button("Fechar", () => notice.remove(), "small"));
     this.notices.append(notice);
@@ -443,9 +510,9 @@ export class App {
     this.busy = busy;
     const ready = !busy && Boolean(this.workspace?.engine);
     this.runButton.disabled = !ready;
-    this.openButton.disabled = busy;
     this.resetButton.disabled = busy || !this.workspace;
     this.stopButton.hidden = !(busy && canStop);
+    this.menu.refresh();
   }
 
   /** Mostra o progresso enquanto o banco é baixado, criado ou aberto. */
@@ -482,9 +549,9 @@ export class App {
     if (this.persist && this.workspace) saveEditor(this.editor.text);
   }
 
-  private download(): void {
-    const url = URL.createObjectURL(new Blob([this.editor.text], { type: "application/sql;charset=utf-8" }));
-    h("a", { href: url, download: "meu-sql.sql" }).click();
+  private download(name: string, text: string): void {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    h("a", { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 }

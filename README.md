@@ -11,7 +11,25 @@ Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko 
 
 Modelos, SQL e dados ficam no navegador do aluno. Nada é enviado a servidores.
 
+## Menu
+
+O botão ☰ reúne o que não faz parte de cada consulta:
+
+| Ação | O que faz |
+|---|---|
+| Abrir exemplo ou modelo | troca o modelo, depois de confirmar |
+| Baixar modelo (.nkm) | o código do modelo aberto |
+| Copiar link do modelo | um endereço que abre o mesmo modelo no simulador |
+| Abrir no Neko Model | mostra o modelo no Neko Model, em outra aba |
+| Meu SQL (editor) | o texto do editor |
+| Criação + dados iniciais | as tabelas e os dados de quando o modelo foi aberto |
+| Só a criação / Só os dados iniciais | o mesmo, em arquivos separados |
+
+Os arquivos de criação e de dados iniciais **não incluem as mudanças** feitas pelo aluno. Eles servem para outro PostgreSQL: execute em um banco vazio, com a criação antes dos dados. O simulador usa o PostgreSQL 19.
+
 ## Abrir um modelo por link
+
+O jeito mais simples é usar **☰ → Copiar link do modelo**. O formato é:
 
 ```
 https://ricardoteix.github.io/neko-pg-sim/#/open?in=<modelo em Base64URL>
@@ -23,7 +41,7 @@ O valor é o código do modelo em UTF-8, codificado em Base64 ou Base64URL. Para
 node -e 'console.log("#/open?in=" + require("fs").readFileSync("modelo.nkm").toString("base64url"))'
 ```
 
-Se o aluno já tiver um trabalho salvo, o simulador pergunta antes de trocar.
+O link leva só o modelo. Modelos que não são dos exemplos abrem com dados fictícios. Links longos podem ser cortados por aplicativos de mensagem: nesse caso, envie o arquivo `.nkm`. Se o aluno já tiver um trabalho salvo, o simulador pergunta antes de trocar.
 
 ## Nomes de tabelas e colunas
 
@@ -104,3 +122,9 @@ Depois, ajuste o caminho em `src/model/neko.ts`, apague a pasta da versão antig
 ### Publicação
 
 Cada envio à branch `main` roda os testes e publica no GitHub Pages. No repositório, escolha **Settings → Pages → Source: GitHub Actions**.
+
+## Licença
+
+Código disponível para **uso não comercial**, sob a [PolyForm Noncommercial 1.0.0](LICENSE). Você pode usar, modificar e distribuir, inclusive em instituições de ensino. Para uso comercial, fale com o autor.
+
+As partes de terceiros mantêm as próprias licenças: Neko Model e CodeMirror (MIT), PGlite (Apache 2.0) e as fontes (OFL 1.1). O build reúne os textos em `licencas.txt`.

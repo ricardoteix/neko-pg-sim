@@ -26,13 +26,17 @@ export function readModelLink(hash: string): string | null {
   }
 }
 
-/**
- * Link que mostra o modelo no Neko Model, com a opção de abrir no editor de lá.
- * O modelo vai depois do "#", parte do endereço que o navegador não envia ao servidor.
- */
-export function nekoModelLink(dsl: string): string {
+function toBase64Url(text: string): string {
   let binary = "";
-  for (const byte of new TextEncoder().encode(dsl)) binary += String.fromCharCode(byte);
-  const base64url = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return `https://ricardoteix.github.io/neko-model/#/convert?in=${base64url}&output=SVG&download=false`;
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+
+// Nos dois links, o modelo vai depois do "#", parte do endereço que o navegador não envia ao servidor.
+
+/** Link que mostra o modelo no Neko Model, com a opção de abrir no editor de lá. */
+export const nekoModelLink = (dsl: string): string =>
+  `https://ricardoteix.github.io/neko-model/#/convert?in=${toBase64Url(dsl)}&output=SVG&download=false`;
+
+/** Link que abre o modelo no simulador. `page` é o endereço da página, sem o "#". */
+export const simulatorLink = (page: string, dsl: string): string => `${page}#/open?in=${toBase64Url(dsl)}`;

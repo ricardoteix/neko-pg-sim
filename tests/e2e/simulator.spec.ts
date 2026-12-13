@@ -27,6 +27,16 @@ async function run(page: Page, sql: string) {
   await ready(page);
 }
 
+async function choose(page: Page, action: string | RegExp) {
+  await page.getByRole("button", { name: "Menu principal" }).click();
+  await page.getByRole("menuitem", { name: action }).click();
+}
+
+async function downloadFrom(page: Page, action: string | RegExp) {
+  const [file] = await Promise.all([page.waitForEvent("download"), choose(page, action)]);
+  return { name: file.suggestedFilename(), text: readFileSync((await file.path())!, "utf8") };
+}
+
 async function importModel(page: Page, dsl: string, empty = false) {
   await page.goto("/");
   await page.getByLabel("Ou cole o código").fill(dsl);
@@ -196,7 +206,7 @@ test("importa arquivo conceitual, com avisos e tabelas vazias", async ({ page })
 test("modelo com problema não altera o trabalho atual", async ({ page }) => {
   await openExample(page);
   const tryModel = async (dsl: string) => {
-    if (!(await page.getByLabel("Ou cole o código").isVisible())) await page.getByRole("button", { name: "Abrir modelo" }).click();
+    if (!(await page.getByLabel("Ou cole o código").isVisible())) await choose(page, /^Abrir exemplo/);
     await page.getByLabel("Ou cole o código").fill(dsl);
     await page.getByRole("button", { name: "Criar banco" }).click();
     return dialog(page).getByRole("alert");
@@ -250,6 +260,10 @@ test("recria o banco quando o navegador o apagou", async ({ page }) => {
     }
   });
   await page.goto("/");
+  await dialog(page).getByRole("button", { name: "Cancelar" }).click(); // sem banco, os arquivos continuam disponíveis
+  expect((await downloadFrom(page, /^Criação \+ dados/)).text).toContain("Ana Souza");
+  expect((await downloadFrom(page, /^Só os dados/)).text).toContain("Ana Souza");
+  await page.reload();
   await dialog(page).getByRole("button", { name: "Recriar banco" }).click();
   await ready(page);
   await expect(editor(page)).toContainText("guardado");
@@ -274,9 +288,7 @@ test("funciona sem armazenamento, com aviso", async ({ page }) => {
 test("baixa o SQL do editor", async ({ page }) => {
   await openExample(page);
   await write(page, "SELECT 'ação';");
-  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Baixar SQL" }).click()]);
-  expect(download.suggestedFilename()).toBe("meu-sql.sql");
-  expect(readFileSync((await download.path())!, "utf8")).toBe("SELECT 'ação';");
+  expect(await downloadFrom(page, /^Meu SQL/)).toEqual({ name: "meu-sql.sql", text: "SELECT 'ação';" });
 });
 
 test("não envia nada do aluno pela rede", async ({ page }) => {
@@ -312,6 +324,11 @@ test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
   await check();
   await page.getByRole("tab", { name: "Diagrama" }).click();
   await check();
+  await page.getByRole("button", { name: "Menu principal" }).click();
+  await check();
+  await page.getByRole("menuitem", { name: /^Sobre/ }).click();
+  await check();
+  await dialog(page).getByRole("button", { name: "Fechar" }).click();
   await run(page, "SELECT tipo, COUNT(*) FROM telefone GROUP BY tipo; SELECT nome FROM pessoa");
   for (const button of await result(page).getByRole("button", { name: "Gráfico" }).all()) await button.click();
   await check();
@@ -399,4 +416,86 @@ test("o gráfico cabe na tela do celular", async ({ page }) => {
     return [...svg.querySelectorAll("text")].filter((t) => t.getBoundingClientRect().right > box.right + 1 || t.getBoundingClientRect().left < box.left - 1).length;
   });
   expect(overflow).toBe(0);
+});
+
+test("baixa o modelo, as tabelas e os dados iniciais pelo menu", async ({ page }) => {
+  await openExample(page);
+  await run(page, "UPDATE pessoa SET nome = 'MUDOU' WHERE id_pessoa = 1");
+  const dsl = readFileSync("exemplos/01-next-agenda.nkm", "utf8");
+  expect(await downloadFrom(page, /^Baixar modelo/)).toEqual({ name: "next-agenda.nkm", text: dsl });
+
+  const all = await downloadFrom(page, /^Criação \+ dados/);
+  expect(all.name).toBe("next-agenda.sql");
+  expect(all.text).toContain("Não inclui as mudanças");
+  expect(all.text).toContain("Ana Souza");
+  expect(all.text).not.toContain("MUDOU");
+
+  const ddl = await downloadFrom(page, /^Só a criação/);
+  expect([ddl.name, /CREATE TABLE/.test(ddl.text), /INSERT/.test(ddl.text)]).toEqual(["next-agenda-criacao.sql", true, false]);
+  const data = await downloadFrom(page, /^Só os dados/);
+  expect([data.name, /CREATE TABLE/.test(data.text), /INSERT/.test(data.text)]).toEqual(["next-agenda-dados.sql", false, true]);
+});
+
+test("menu pelo teclado, com ações indisponíveis explicadas", async ({ page }) => {
+  await importModel(page, "modeloLogico\ntabela A {\n  id: int [pk, not null]\n}", true);
+  await ready(page);
+  const button = page.getByRole("button", { name: "Menu principal" });
+  const item = (name: RegExp) => page.getByRole("menuitem", { name });
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  await expect(item(/^Abrir exemplo/)).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(item(/^Sobre/)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(item(/^Só os dados/)).toBeFocused();
+  await expect(item(/^Só os dados/)).toHaveAttribute("aria-disabled", "true");
+  await expect(item(/^Só os dados/)).toContainText("O modelo começou sem dados");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible(); // nada acontece
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(button).toBeFocused();
+
+  await button.click();
+  await page.getByRole("heading", { name: "Neko PG Sim" }).click();
+  await expect(page.getByRole("menu")).toBeHidden();
+
+  await write(page, "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n FROM t) SELECT COUNT(*) FROM t");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await button.click();
+  await expect(item(/^Abrir exemplo/)).toContainText("Espere a execução terminar");
+  await expect(item(/^Abrir exemplo/)).not.toContainText("Espere"); // atualiza com o menu aberto
+});
+
+test("copia um link que abre o mesmo modelo", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openExample(page, "Marketplace");
+  await choose(page, /^Copiar link/);
+  await expect(page.locator(".notice").filter({ hasText: "Link copiado" })).toContainText("alguns aplicativos podem cortá-lo");
+  const url = await page.evaluate(() => navigator.clipboard.readText());
+
+  await page.evaluate(() => (navigator.clipboard.writeText = () => Promise.reject(new Error("bloqueado"))));
+  await choose(page, /^Copiar link/);
+  await expect(dialog(page).getByRole("textbox")).toHaveValue(url);
+  await dialog(page).getByRole("button", { name: "Fechar" }).click();
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto("about:blank");
+  await page.goto(url);
+  await ready(page);
+  await run(page, "SELECT nome FROM colaborador");
+  await expect(result(page)).toContainText("Otávio Reis");
+});
+
+test("Sobre mostra versão e licença", async ({ page }) => {
+  const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+  await openExample(page);
+  await choose(page, /^Sobre/);
+  await expect(dialog(page)).toContainText(`Versão ${version}`);
+  await expect(dialog(page)).toContainText("O uso comercial não é permitido");
+  const response = await page.request.get("/licencas.txt");
+  expect(await response.text()).toMatch(/pglite[\s\S]*Apache License[\s\S]*SIL OPEN FONT LICENSE/);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Menu principal" })).toBeFocused();
 });

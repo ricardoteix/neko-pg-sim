@@ -48,6 +48,7 @@ export class Workspace {
         db,
         dsl: source.dsl,
         initialSql: statements.join("\n"),
+        ddl: model.ddl,
         exampleId: source.example?.id ?? null
       };
       return { workspace: new Workspace(session, model, engine), notices };

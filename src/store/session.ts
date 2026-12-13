@@ -10,6 +10,8 @@ export interface Session {
   dsl: string;
   /** Tabelas e dados iniciais, usados para restaurar. */
   initialSql: string;
+  /** Começo de `initialSql` que cria as tabelas. Falta em trabalhos salvos antes da versão 0.2. */
+  ddl?: string;
   exampleId: string | null;
 }
 
