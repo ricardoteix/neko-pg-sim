@@ -5,7 +5,9 @@ import type { RunOutcome, TableInfo, TxStatus } from "./engine/types";
 import { explainError } from "./errors/translate";
 import { buildModel, renderDiagram } from "./model/build";
 import { EXAMPLES } from "./model/examples";
+import { schemaToDsl, schemaToLogicalAst } from "./model/from-schema";
 import { nekoModelLink, readModelLink, simulatorLink } from "./model/link";
+import { stringifyLogicalAST } from "./model/neko";
 import { findWholeTableWrites, hasCommit, splitStatements } from "./sql/tokenizer";
 import { canPersist, deleteOrphans, loadEditor, loadSession, lockTab, saveEditor, saveSession } from "./store/session";
 import { fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
@@ -23,6 +25,7 @@ import { Tabs } from "./ui/tabs";
 
 /** Acima disto, alguns aplicativos de mensagem cortam o link. */
 const LONG_LINK = 2000;
+const EMPTY_DB_TITLE = "Banco vazio";
 
 const sameText = (a: string, b: string) => a.replace(/\r/g, "").trim() === b.replace(/\r/g, "").trim();
 
@@ -152,9 +155,12 @@ export class App {
         }
       });
       if (!this.workspace!.engine) {
+        const fromScratch = !this.workspace!.model;
         const recreate = await confirmDialog(
           "O banco salvo não pôde ser aberto",
-          "O modelo e o seu SQL foram mantidos, mas as mudanças nos dados se perderam. Quer recriar o banco com os dados iniciais?",
+          fromScratch
+            ? "Seu SQL foi mantido no editor, mas as tabelas e os dados criados se perderam. Quer recriar o banco vazio?"
+            : "O modelo e o seu SQL foram mantidos, mas as mudanças nos dados se perderam. Quer recriar o banco com os dados iniciais?",
           "Recriar banco"
         );
         if (!recreate) return this.showWithoutDatabase();
@@ -190,21 +196,25 @@ export class App {
 
   private async import(source: Source): Promise<void> {
     if (this.busy) return;
+    const dsl = source.dsl;
     // O modelo de um exemplo que chega por link, arquivo ou texto traz também os dados da aula
-    if (!source.example && source.fill) {
-      const example = EXAMPLES.find((e) => sameText(e.dsl, source.dsl));
-      if (example) source = { dsl: source.dsl, example };
+    if (dsl !== null && !source.example && source.fill) {
+      const example = EXAMPLES.find((e) => sameText(e.dsl, dsl));
+      if (example) source = { dsl, example };
     }
     if (this.workspace) {
-      try {
-        buildModel(source.dsl); // não faz sentido perguntar sobre a troca se o modelo tem erro
-      } catch (error) {
-        return this.start.show(false, error);
+      if (dsl !== null) {
+        try {
+          buildModel(dsl); // não faz sentido perguntar sobre a troca se o modelo tem erro
+        } catch (error) {
+          return this.start.show(false, error);
+        }
       }
+      const toEmpty = dsl === null;
       const replace = await confirmDialog(
-        "Trocar de modelo?",
+        toEmpty ? "Começar um banco vazio?" : "Trocar de modelo?",
         "O banco atual e o texto do editor serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
-        "Trocar modelo"
+        toEmpty ? "Criar banco vazio" : "Trocar modelo"
       );
       if (!replace) return;
     }
@@ -218,10 +228,14 @@ export class App {
       }
       void previous?.dispose();
 
-      const first = workspace.engine!.schema.tables.find((t) => t.kind === "table");
-      this.editor.text = `-- Escreva seu SQL aqui e clique em Executar\n${
-        source.example?.firstQuery ?? (first ? `SELECT * FROM ${first.ident};` : "")
-      }\n`;
+      if (source.dsl === null) {
+        this.editor.text = "-- Banco vazio. Crie suas tabelas com CREATE TABLE e clique em Executar.\n";
+      } else {
+        const first = workspace.engine!.schema.tables.find((t) => t.kind === "table");
+        this.editor.text = `-- Escreva seu SQL aqui e clique em Executar\n${
+          source.example?.firstQuery ?? (first ? `SELECT * FROM ${first.ident};` : "")
+        }\n`;
+      }
       this.saveText();
       this.start.hide();
       notices.forEach((text) => this.notify(text));
@@ -234,10 +248,12 @@ export class App {
 
   private showWorkspace(): void {
     const { model, session, engine } = this.workspace!;
+    const title = model?.title ?? EMPTY_DB_TITLE;
     // Pelo título, o enunciado continua à vista quando o aluno altera o exemplo no Neko Model
-    const example = EXAMPLES.find((e) => e.id === session.exampleId || e.brief.title === model.title);
-    this.title.textContent = model.title;
-    document.title = `${model.title} · Neko PG Sim`;
+    const example = model ? EXAMPLES.find((e) => e.id === session.exampleId || e.brief.title === model.title) : undefined;
+    this.title.textContent = title;
+    document.title = `${title} · Neko PG Sim`;
+    this.resetButton.textContent = model ? "Restaurar dados" : "Limpar banco";
     this.brief.hidden = !example;
     this.brief.replaceChildren(...(example ? renderBrief(example.brief) : []));
     this.dataTable = null;
@@ -253,34 +269,51 @@ export class App {
   }
 
   private showWithoutDatabase(): void {
-    this.title.textContent = this.workspace!.model.title;
+    const fromScratch = !this.workspace!.model;
+    this.title.textContent = this.workspace!.model?.title ?? EMPTY_DB_TITLE;
+    this.resetButton.textContent = fromScratch ? "Limpar banco" : "Restaurar dados";
     this.showDiagram();
     this.results.replaceChildren(
-      message("info", "Sem banco de dados", "Seu SQL continua no editor. Use “Restaurar dados” para recriar o banco ou, no menu, “Abrir exemplo ou modelo” para trocar.")
+      message(
+        "info",
+        "Sem banco de dados",
+        fromScratch
+          ? "Seu SQL continua no editor. Use “Limpar banco” para criar um banco vazio ou, no menu, “Abrir exemplo ou modelo” para trocar."
+          : "Seu SQL continua no editor. Use “Restaurar dados” para recriar o banco ou, no menu, “Abrir exemplo ou modelo” para trocar."
+      )
     );
     this.setBusy(false);
   }
 
   private showDiagram(): void {
-    const { model } = this.workspace!;
+    const { model, session, engine } = this.workspace!;
     const previous = this.diagram.querySelector("img")?.src;
     if (previous) URL.revokeObjectURL(previous);
-    const link = h(
-      "a",
-      { class: "button", href: nekoModelLink(this.workspace!.session.dsl), target: "_blank", rel: "noopener" },
-      "Abrir no Neko Model ↗"
-    );
+
+    if (!model && (!engine || engine.schema.tables.length === 0)) {
+      this.diagram.replaceChildren(
+        h("p", { class: "empty" }, "Este banco ainda não tem tabelas. Crie uma tabela com CREATE TABLE para ver o diagrama aqui.")
+      );
+      return;
+    }
+
+    const ast = model ? model.ast : schemaToLogicalAst(engine!.schema, EMPTY_DB_TITLE);
+    const dsl = model ? session.dsl! : stringifyLogicalAST(ast);
+    const note = model
+      ? "Este é o modelo importado. Mudanças feitas por SQL não aparecem aqui."
+      : "Diagrama gerado das tabelas e views atuais do banco.";
+    const link = h("a", { class: "button", href: nekoModelLink(dsl), target: "_blank", rel: "noopener" }, "Abrir no Neko Model ↗");
     try {
       // Em <img>, scripts e links dentro do SVG não funcionam
-      const url = URL.createObjectURL(new Blob([renderDiagram(model.ast)], { type: "image/svg+xml" }));
-      const list = model.ast.tables.map((t) => t.id).join(", ");
+      const url = URL.createObjectURL(new Blob([renderDiagram(ast)], { type: "image/svg+xml" }));
+      const list = [...ast.tables.map((t) => t.id), ...(model ? [] : (ast.views ?? []).map((v) => v.id))].join(", ");
       const image = h("img", { src: url, alt: `Diagrama lógico com as tabelas ${list}` });
       const zoom = this.button("Ampliar", () => {
         const large = image.classList.toggle("large");
         zoom.textContent = large ? "Ajustar à tela" : "Ampliar";
       });
       this.diagram.replaceChildren(
-        h("div", { class: "diagram-bar" }, zoom, link, h("span", { class: "muted" }, "Este é o modelo importado. Mudanças feitas por SQL não aparecem aqui.")),
+        h("div", { class: "diagram-bar" }, zoom, link, h("span", { class: "muted" }, note)),
         h("div", { class: "diagram", tabindex: 0, role: "region", "aria-label": "Diagrama" }, image)
       );
     } catch {
@@ -290,16 +323,23 @@ export class App {
 
   private async reset(): Promise<void> {
     if (!this.workspace || this.busy) return;
+    const fromScratch = !this.workspace.model;
     const ok = await confirmDialog(
-      "Restaurar os dados?",
-      "As tabelas e os dados voltam ao estado inicial. O texto do editor não muda.",
-      "Restaurar dados"
+      fromScratch ? "Limpar o banco?" : "Restaurar os dados?",
+      fromScratch
+        ? "Todas as tabelas, views e dados criados serão apagados, voltando ao banco vazio. O texto do editor não muda."
+        : "As tabelas e os dados voltam ao estado inicial. O texto do editor não muda.",
+      fromScratch ? "Limpar banco" : "Restaurar dados"
     );
     if (!ok) return;
     try {
-      await this.working("Restaurando os dados…", () => this.workspace!.reset(this.persist));
+      await this.working(fromScratch ? "Limpando o banco…" : "Restaurando os dados…", () => this.workspace!.reset(this.persist));
       this.showWorkspace();
-      this.results.replaceChildren(message("success", "Dados restaurados", "O banco voltou ao estado inicial."));
+      this.results.replaceChildren(
+        fromScratch
+          ? message("success", "Banco limpo", "Todas as tabelas e dados foram apagados.")
+          : message("success", "Dados restaurados", "O banco voltou ao estado inicial.")
+      );
     } catch (error) {
       this.showFailure(error);
     }
@@ -338,6 +378,7 @@ export class App {
     this.setTx(outcome.tx);
     this.schemaPanel.render(schema);
     this.editor.suggest(schema);
+    if (!this.workspace.model) this.showDiagram();
   }
 
   /** Executa com tempo limite. Se for interrompido ou o banco cair, reabre e explica; nesse caso devolve null. */
@@ -360,6 +401,7 @@ export class App {
     try {
       await this.working("Reabrindo o banco…", () => this.workspace!.reopen());
       this.schemaPanel.render(this.workspace!.engine!.schema);
+      if (!this.workspace!.model) this.showDiagram();
     } catch {
       this.showWithoutDatabase();
       return;
@@ -435,14 +477,30 @@ export class App {
 
   // ---------- Menu ----------
 
+  private activeDsl(): string | null {
+    if (!this.workspace) return null;
+    if (this.workspace.session.dsl !== null) return this.workspace.session.dsl;
+    const schema = this.workspace.engine?.schema;
+    return schema?.tables.some((t) => t.kind === "table") ? schemaToDsl(schema, EMPTY_DB_TITLE) : null;
+  }
+
   private menuSections(): MenuSection[] {
-    const { session, model } = this.workspace ?? {};
-    const noModel = session ? null : "Abra um modelo primeiro.";
-    const parts = session && splitInitialSql(session, model!.ddl);
-    const name = fileName(model?.title ?? "");
-    const noParts = noModel ?? (parts ? null : "Neste trabalho, só o arquivo único está disponível.");
+    const { session, model, engine } = this.workspace ?? {};
+    const dsl = this.activeDsl();
+    const noDsl = !session
+      ? "Abra um modelo primeiro."
+      : dsl === null
+        ? engine
+          ? "Crie pelo menos uma tabela primeiro."
+          : "Sem banco de dados aberto."
+        : null;
+    const noInitial = !session ? "Abra um modelo primeiro." : !model ? "Este banco começou vazio." : null;
+    const parts = session && model ? splitInitialSql(session, model.ddl) : null;
+    const title = model?.title ?? EMPTY_DB_TITLE;
+    const name = fileName(title);
+    const noParts = noInitial ?? (parts ? null : "Neste trabalho, só o arquivo único está disponível.");
     const initial = (kind: InitialSql, suffix: string, sql = "") => () =>
-      this.download(`${name}${suffix}.sql`, initialSqlFile(kind, model!.title, sql));
+      this.download(`${name}${suffix}.sql`, initialSqlFile(kind, title, sql));
 
     return [
       {
@@ -454,9 +512,15 @@ export class App {
             action: () => this.start.show(!this.workspace),
             unavailable: this.busy && "Espere a execução terminar."
           },
-          { icon: "💾", label: "Baixar modelo (.nkm)", action: () => this.download(`${name}.nkm`, session!.dsl), unavailable: noModel },
-          { icon: "🔗", label: "Copiar link do modelo", action: () => void this.copyLink(), unavailable: noModel },
-          { icon: "↗️", label: "Abrir no Neko Model", action: { href: session ? nekoModelLink(session.dsl) : "" }, unavailable: noModel }
+          {
+            icon: "✨",
+            label: "Novo banco vazio",
+            action: () => void this.import({ dsl: null, example: null }),
+            unavailable: this.busy && "Espere a execução terminar."
+          },
+          { icon: "💾", label: "Baixar modelo (.nkm)", action: () => this.download(`${name}.nkm`, dsl!), unavailable: noDsl },
+          { icon: "🔗", label: "Copiar link do modelo", action: () => void this.copyLink(), unavailable: noDsl },
+          { icon: "↗️", label: "Abrir no Neko Model", action: { href: dsl ? nekoModelLink(dsl) : "" }, unavailable: noDsl }
         ]
       },
       {
@@ -468,7 +532,7 @@ export class App {
             action: () => this.download("meu-sql.sql", this.editor.text),
             unavailable: !this.editor.text.trim() && "O editor está vazio."
           },
-          { icon: "📦", label: "Criação + dados iniciais", action: initial("all", "", session?.initialSql), unavailable: noModel },
+          { icon: "📦", label: "Criação + dados iniciais", action: initial("all", "", session?.initialSql), unavailable: noInitial },
           { icon: "🧱", label: "Só a criação das tabelas", action: initial("ddl", "-criacao", parts?.ddl), unavailable: noParts },
           {
             icon: "🌱",
@@ -483,7 +547,9 @@ export class App {
   }
 
   private async copyLink(): Promise<void> {
-    const url = simulatorLink(location.origin + location.pathname, this.workspace!.session.dsl);
+    const dsl = this.activeDsl();
+    if (!dsl) return;
+    const url = simulatorLink(location.origin + location.pathname, dsl);
     try {
       await navigator.clipboard.writeText(url);
     } catch {

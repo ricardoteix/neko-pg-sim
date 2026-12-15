@@ -25,6 +25,10 @@ export interface TableInfo {
   /** PK e UNIQUE, cada uma como lista de colunas. */
   uniques: string[][];
   foreignKeys: ForeignKeyInfo[];
+  /** Consulta SQL de uma view, sem o ponto e vírgula final. */
+  query?: string | null;
+  /** Tabelas e views do esquema `public` usadas por esta view. */
+  dependsOn?: string[];
 }
 
 export interface SchemaInfo {

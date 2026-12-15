@@ -1,15 +1,6 @@
 import type { ColumnInfo, SchemaInfo, TableInfo } from "../engine/types";
+import { shortType } from "../model/from-schema";
 import { h } from "./dom";
-
-const SHORT_TYPES: [RegExp, string][] = [
-  [/^character varying/, "varchar"],
-  [/^character/, "char"],
-  [/^timestamp(\(\d\))? without time zone/, "timestamp"],
-  [/^timestamp(\(\d\))? with time zone/, "timestamptz"],
-  [/^time(\(\d\))? without time zone/, "time"],
-  [/^numeric/, "decimal"]
-];
-const shortType = (type: string) => SHORT_TYPES.reduce((t, [pattern, short]) => t.replace(pattern, short), type);
 
 function columnItem(column: ColumnInfo, table: TableInfo): HTMLElement {
   const target = table.foreignKeys.find((fk) => fk.columns.includes(column.name))?.refTable;

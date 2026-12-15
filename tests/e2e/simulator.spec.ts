@@ -499,3 +499,71 @@ test("Sobre mostra versão e licença", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Menu principal" })).toBeFocused();
 });
+
+test("cria banco do zero, atualiza diagrama, exporta .nkm, recarrega e limpa", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Começar com um banco vazio/ }).click();
+  await ready(page);
+
+  await expect(page.getByRole("banner")).toContainText("Banco vazio");
+  await expect(page.getByRole("complementary", { name: "Enunciado" })).toBeHidden();
+  await expect(page.getByRole("complementary", { name: "Tabelas do banco" })).toContainText("Este banco não tem tabelas.");
+
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Diagrama" })).toContainText("Este banco ainda não tem tabelas");
+
+  await page.getByRole("button", { name: "Menu principal" }).click();
+  await expect(page.getByRole("menuitem", { name: /^Baixar modelo/ })).toContainText("Crie pelo menos uma tabela primeiro.");
+  await expect(page.getByRole("menuitem", { name: /^Criação \+ dados/ })).toContainText("Este banco começou vazio.");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+  await page.keyboard.press("Escape");
+
+  await run(
+    page,
+    `CREATE TABLE curso (id SERIAL PRIMARY KEY, nome VARCHAR(60) NOT NULL);
+     CREATE TABLE aluno (id SERIAL PRIMARY KEY, nome VARCHAR(80) NOT NULL, curso_id INT NOT NULL REFERENCES curso (id));
+     CREATE VIEW vw_alunos AS SELECT a.nome, c.nome AS curso FROM aluno a JOIN curso c ON c.id = a.curso_id;
+     INSERT INTO curso (nome) VALUES ('SQL');
+     INSERT INTO aluno (nome, curso_id) VALUES ('Bia', 1);`
+  );
+  await expect(page.getByRole("button", { name: "Ver dados de aluno" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver dados de vw_alunos" })).toBeVisible();
+
+  await page.getByRole("tab", { name: "Diagrama" }).click();
+  const image = page.getByRole("img", { name: /curso, aluno, vw_alunos/ });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+  const exported = await downloadFrom(page, /^Baixar modelo/);
+  expect(exported.name).toBe("banco-vazio.nkm");
+  expect(exported.text).toContain("table curso");
+  expect(exported.text).toContain("curso ..> vw_alunos");
+
+  await page.waitForTimeout(500);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Banco vazio");
+  await run(page, "SELECT nome, curso FROM vw_alunos");
+  await expect(result(page).getByRole("cell", { name: "Bia" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Limpar banco" }).click();
+  await dialog(page).getByRole("button", { name: "Limpar banco" }).click();
+  await expect(result(page)).toContainText("Banco limpo");
+  await expect(page.getByRole("complementary", { name: "Tabelas do banco" })).toContainText("Este banco não tem tabelas.");
+  await expect(editor(page)).toContainText("vw_alunos");
+
+  await choose(page, /^Abrir exemplo/);
+  await page.getByRole("button", { name: /Agenda/ }).click();
+  await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+
+  await choose(page, /^Novo banco vazio/);
+  await dialog(page).getByRole("button", { name: "Cancelar" }).click();
+  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+  await choose(page, /^Novo banco vazio/);
+  await dialog(page).getByRole("button", { name: "Criar banco vazio" }).click();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Banco vazio");
+});

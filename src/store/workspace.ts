@@ -5,7 +5,10 @@ import type { Example } from "../model/examples";
 import { generateSeed, refreshViews } from "../seed/generate";
 import { dataDirOf, dbExists, deleteDb, newDbName, saveSession, type Session } from "./session";
 
-export type Source = { dsl: string; example: Example } | { dsl: string; example: null; fill: boolean };
+export type Source =
+  | { dsl: string; example: Example }
+  | { dsl: string; example: null; fill: boolean }
+  | { dsl: null; example: null };
 
 /** O banco salvo sumiu ou não abre. O modelo e o texto do editor continuam disponíveis. */
 export class LostDatabaseError extends Error {}
@@ -14,12 +17,17 @@ export class LostDatabaseError extends Error {}
 export class Workspace {
   private constructor(
     public session: Session,
-    public model: BuiltModel,
+    public model: BuiltModel | null,
     public engine: Engine | null
   ) {}
 
-  /** Cria um banco novo a partir do modelo. Não mexe em nenhum banco existente. */
+  /** Cria um banco novo a partir do modelo ou completamente vazio. Não mexe em nenhum banco existente. */
   static async create(source: Source, persist: boolean): Promise<{ workspace: Workspace; notices: string[] }> {
+    if (source.dsl === null) {
+      const { engine, db } = await newDatabase(persist);
+      const session: Session = { db, dsl: null, initialSql: "", ddl: "", exampleId: null };
+      return { workspace: new Workspace(session, null, engine), notices: [] };
+    }
     const model = buildModel(source.dsl);
     const notices = [...model.notices];
     const { engine, db } = await newDatabase(persist);
@@ -60,7 +68,7 @@ export class Workspace {
 
   /** Abre o trabalho salvo. O banco só é aberto em seguida, por `reopen`. */
   static restore(session: Session): Workspace {
-    return new Workspace(session, buildModel(session.dsl), null);
+    return new Workspace(session, session.dsl === null ? null : buildModel(session.dsl), null);
   }
 
   /** Reabre o banco depois de recarregar a página ou de interromper uma consulta. */
@@ -79,10 +87,12 @@ export class Workspace {
   /** Volta às tabelas e aos dados iniciais, em um banco novo. */
   async reset(persist = this.session.db !== null): Promise<void> {
     const { engine, db } = await newDatabase(persist);
-    const outcome = await engine.exec(this.session.initialSql);
-    if (outcome.error) {
-      await discard(engine, db);
-      throw new Error(outcome.error.message);
+    if (this.session.initialSql.trim()) {
+      const outcome = await engine.exec(this.session.initialSql);
+      if (outcome.error) {
+        await discard(engine, db);
+        throw new Error(outcome.error.message);
+      }
     }
     const old = { engine: this.engine, db: this.session.db };
     this.engine = engine;

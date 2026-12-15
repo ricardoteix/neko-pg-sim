@@ -7,7 +7,8 @@ const LOCK = `${PREFIX}:db`;
 export interface Session {
   /** Nome do banco no IndexedDB, ou null quando está só em memória. */
   db: string | null;
-  dsl: string;
+  /** Código do modelo importado, ou null quando o banco foi criado do zero. */
+  dsl: string | null;
   /** Tabelas e dados iniciais, usados para restaurar. */
   initialSql: string;
   /** Começo de `initialSql` que cria as tabelas. Falta em trabalhos salvos antes da versão 0.2. */
@@ -38,7 +39,8 @@ export async function canPersist(): Promise<boolean> {
 export function loadSession(): Session | null {
   try {
     const session = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as Session | null;
-    return session && typeof session.dsl === "string" && typeof session.initialSql === "string" ? session : null;
+    const validDsl = session?.dsl === null || typeof session?.dsl === "string";
+    return session && validDsl && typeof session.initialSql === "string" ? session : null;
   } catch {
     return null;
   }

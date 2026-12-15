@@ -704,7 +704,8 @@ dialog > * + * {
   padding: 0;
   list-style: none;
 }
-.examples button {
+.examples button,
+button.scratch {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
@@ -713,10 +714,12 @@ dialog > * + * {
   padding: 0.8rem;
   text-align: left;
 }
-.examples strong {
+.examples strong,
+button.scratch strong {
   font-size: 1.0625rem;
 }
-.examples span {
+.examples span,
+button.scratch span {
   color: var(--muted);
   font-size: 0.875rem;
 }

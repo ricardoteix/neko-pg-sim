@@ -23,7 +23,11 @@ export class StartDialog {
       "dialog",
       { class: "start", "aria-labelledby": "start-title" },
       h("h1", { id: "start-title" }, "Pratique SQL no navegador"),
-      h("p", {}, "Escolha um exemplo ou traga um modelo feito no Neko Model. Tudo roda no seu computador, sem cadastro."),
+      h(
+        "p",
+        {},
+        "Escolha um exemplo, comece com um banco vazio ou traga um modelo feito no Neko Model. Tudo roda no seu computador, sem cadastro."
+      ),
       this.error,
       h("h2", {}, "Exemplos"),
       h(
@@ -42,6 +46,13 @@ export class StartDialog {
             )
           )
         )
+      ),
+      h("h2", {}, "Do zero"),
+      h(
+        "button",
+        { type: "button", class: "scratch", click: () => this.choose({ dsl: null, example: null }) },
+        h("strong", {}, "Começar com um banco vazio"),
+        h("span", {}, "Crie suas próprias tabelas e views escrevendo CREATE TABLE em SQL.")
       ),
       h("h2", {}, "Seu modelo"),
       h("label", { for: "file" }, "Arquivo .nkm"),

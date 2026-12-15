@@ -30,7 +30,19 @@ SELECT c.relname AS name, quote_ident(c.relname) AS ident, c.relkind::text AS ki
     ) ORDER BY k.conname)
     FROM pg_constraint k LEFT JOIN pg_class r ON r.oid = k.confrelid
     WHERE k.conrelid = c.oid AND k.contype IN ('p', 'u', 'f')
-  ), '[]') AS constraints
+  ), '[]') AS constraints,
+  CASE WHEN c.relkind IN ('v', 'm') THEN rtrim(pg_get_viewdef(c.oid, true), E'; \n\r\t') END AS query,
+  COALESCE((
+    SELECT json_agg(src.relname ORDER BY src.oid)
+    FROM (
+      SELECT DISTINCT cl.oid, cl.relname
+      FROM pg_rewrite rw
+      JOIN pg_depend d ON d.classid = 'pg_rewrite'::regclass AND d.objid = rw.oid AND d.refclassid = 'pg_class'::regclass
+      JOIN pg_class cl ON cl.oid = d.refobjid
+      JOIN pg_namespace ns ON ns.oid = cl.relnamespace
+      WHERE c.relkind IN ('v', 'm') AND rw.ev_class = c.oid AND cl.oid <> c.oid AND ns.nspname = 'public' AND cl.relkind IN ('r', 'v', 'm')
+    ) src
+  ), '[]') AS depends_on
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'v', 'm')
 ORDER BY c.oid`;
@@ -64,6 +76,8 @@ export async function readSchema(pg: PGlite): Promise<SchemaInfo> {
     kind: string;
     columns: RawColumn[];
     constraints: RawConstraint[];
+    query: string | null;
+    depends_on: string[];
   }>(SCHEMA_SQL);
   return {
     tables: rows.map((row): TableInfo => {
@@ -88,7 +102,9 @@ export async function readSchema(pg: PGlite): Promise<SchemaInfo> {
           isFk: fks.some((fk) => fk.columns.includes(col.name))
         })),
         uniques: keys.sort((a, b) => (a.type === b.type ? 0 : a.type === "p" ? -1 : 1)).map((k) => k.cols),
-        foreignKeys: fks
+        foreignKeys: fks,
+        query: row.query,
+        dependsOn: row.depends_on
       };
     })
   };
