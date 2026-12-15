@@ -8,6 +8,7 @@ Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko 
 - **Dados fictícios** iguais para toda a turma: o mesmo modelo sempre gera as mesmas linhas.
 - **Erros explicados em português**, com o trecho marcado no editor.
 - **Antes e depois**: cada comando mostra as linhas inseridas, alteradas e excluídas.
+- **Passo a passo do `SELECT`**: compara a ordem escrita (`5 · 1 · 2 · 3 · 4 · 6 · 7`) com as 7 etapas de avaliação do banco (`1º FROM` ao `7º LIMIT`), mostrando quantas linhas ou grupos sobram e uma prévia dos dados em cada passo.
 - **Resultado como gráfico**: número em destaque, barras, linha ou pizza, com o tipo sugerido pelas colunas do `SELECT`.
 
 Modelos, SQL e dados ficam no navegador do aluno. Nada é enviado a servidores.
@@ -101,7 +102,7 @@ npm run build      # gera dist/
 | `src/model` | do modelo do Neko Model ao SQL das tabelas |
 | `src/seed` | geração de dados fictícios |
 | `src/errors` | explicação dos erros pelo código do PostgreSQL |
-| `src/sql` | separação de comandos e aviso de `UPDATE`/`DELETE` sem `WHERE` |
+| `src/sql` | separação de comandos, aviso de `UPDATE`/`DELETE` sem `WHERE` e passo a passo das 7 etapas do `SELECT` |
 | `src/store` | trabalho salvo no navegador |
 | `src/chart` | escolha e desenho dos gráficos |
 | `src/ui` | interface |

@@ -637,6 +637,133 @@ tr.deleted td {
   overflow-wrap: anywhere;
 }
 
+/* Passo a passo do SELECT */
+.select-steps {
+  max-width: 54rem;
+}
+.select-steps > * + * {
+  margin-top: 1rem;
+}
+.steps-block > * + * {
+  margin-top: 0.5rem;
+}
+.written-order,
+.exec-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0;
+  list-style: none;
+}
+.written-order {
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.written-slot {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+}
+.written-code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.written-unused {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.step-num {
+  flex: none;
+  min-width: 2.1rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 5px;
+  background: var(--text);
+  color: #fff;
+  font: 700 0.75rem/1.4 var(--mono);
+  text-align: center;
+}
+.unused .step-num {
+  border: 1px solid var(--line-strong);
+  background: var(--sunken);
+  color: var(--muted);
+}
+.step-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.step-card.unused {
+  background: var(--bg);
+}
+.step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem 0.85rem;
+}
+summary.step-head {
+  list-style: none;
+}
+summary.step-head::-webkit-details-marker {
+  display: none;
+}
+summary.step-head:hover {
+  border-radius: 8px;
+  background: var(--sunken);
+}
+.step-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.step-clause {
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+}
+.unused .step-clause,
+.unused .step-desc {
+  color: var(--muted);
+}
+.step-badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.unused .step-badge {
+  background: var(--sunken);
+  color: var(--muted);
+  font-weight: 500;
+}
+.step-action {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+details[open] > summary .step-action {
+  color: var(--muted);
+}
+.step-desc {
+  font-size: 0.9375rem;
+}
+.step-preview {
+  padding: 0.75rem 0.85rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.step-preview > * + * {
+  margin-top: 0.5rem;
+}
+.step-note {
+  padding-top: 0.25rem;
+}
+
 .diagram-bar {
   display: flex;
   flex-wrap: wrap;

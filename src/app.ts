@@ -9,6 +9,7 @@ import { schemaToDsl, schemaToLogicalAst } from "./model/from-schema";
 import { nekoModelLink, readModelLink, simulatorLink } from "./model/link";
 import { stringifyLogicalAST } from "./model/neko";
 import { findWholeTableWrites, hasCommit, splitStatements } from "./sql/tokenizer";
+import { buildSelectExecutionSteps, type SelectStepsOutcome } from "./sql/select-steps";
 import { canPersist, deleteOrphans, loadEditor, loadSession, lockTab, saveEditor, saveSession } from "./store/session";
 import { fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
 import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
@@ -19,6 +20,7 @@ import { Editor } from "./ui/editor";
 import { dataGrid } from "./ui/grid";
 import { Menu, type MenuSection } from "./ui/menu";
 import { message, renderOutcome } from "./ui/results";
+import { renderSelectSteps } from "./ui/select-steps-view";
 import { SchemaPanel } from "./ui/schema-panel";
 import { StartDialog } from "./ui/start-dialog";
 import { Tabs } from "./ui/tabs";
@@ -53,6 +55,7 @@ export class App {
   private menu = new Menu(() => this.menuSections());
   private resetButton = this.button("Restaurar dados", () => void this.reset());
   private runButton = this.button("Executar", () => void this.run(), "primary");
+  private stepButton = this.button("Passo a passo", () => void this.explainSelect());
   private stopButton = this.button("Interromper", () => this.workspace?.engine?.terminate("user"), "danger");
 
   private start = new StartDialog((source) => void this.import(source));
@@ -86,7 +89,14 @@ export class App {
           "section",
           { class: "work", "aria-label": "Editor e resultados" },
           this.editorHost,
-          h("div", { class: "run-bar" }, this.runButton, this.stopButton, h("span", { class: "muted" }, "Ctrl+Enter. Com um trecho selecionado, executa só ele.")),
+          h(
+            "div",
+            { class: "run-bar" },
+            this.runButton,
+            this.stepButton,
+            this.stopButton,
+            h("span", { class: "muted" }, "Ctrl+Enter. Com um trecho selecionado, executa só ele.")
+          ),
           this.txBar,
           this.tabs.list,
           this.results,
@@ -381,6 +391,44 @@ export class App {
     if (!this.workspace.model) this.showDiagram();
   }
 
+  private async explainSelect(): Promise<void> {
+    if (this.busy || !this.workspace?.engine) return;
+    const { sql, offset } = this.editor.target;
+    this.editor.showError(null);
+    this.tabs.select("result");
+
+    let outcome: SelectStepsOutcome;
+    this.setBusy(true, true);
+    try {
+      outcome = await buildSelectExecutionSteps(sql, this.tx, (probeSql) => this.workspace!.engine!.run(probeSql, false));
+    } catch (error) {
+      await this.recover(error);
+      return;
+    } finally {
+      this.setBusy(false);
+    }
+
+    if (outcome.kind === "aborted") return;
+    if (outcome.kind === "unsupported") {
+      this.results.replaceChildren(message("info", outcome.title, outcome.text));
+      this.results.scrollTop = 0;
+      return;
+    }
+    if (outcome.kind === "sql-error") {
+      const { schema } = this.workspace.engine;
+      const explanation = explainError(outcome.outcome.error!, { sql: outcome.sql, schema });
+      this.results.replaceChildren(renderOutcome(outcome.outcome, explanation, "Nada foi alterado."));
+      this.results.scrollTop = 0;
+      if (explanation.range) {
+        const base = offset + outcome.statementStart;
+        this.editor.showError({ from: explanation.range.from + base, to: explanation.range.to + base });
+      }
+      return;
+    }
+    this.results.replaceChildren(renderSelectSteps(outcome.plan));
+    this.results.scrollTop = 0;
+  }
+
   /** Executa com tempo limite. Se for interrompido ou o banco cair, reabre e explica; nesse caso devolve null. */
   private async execute(sql: string, track: boolean): Promise<RunOutcome | null> {
     this.setBusy(true, true);
@@ -576,6 +624,7 @@ export class App {
     this.busy = busy;
     const ready = !busy && Boolean(this.workspace?.engine);
     this.runButton.disabled = !ready;
+    this.stepButton.disabled = !ready;
     this.resetButton.disabled = busy || !this.workspace;
     this.stopButton.hidden = !(busy && canStop);
     this.menu.refresh();

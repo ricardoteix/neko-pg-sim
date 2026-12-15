@@ -1,5 +1,6 @@
 import type { DbError, SchemaInfo } from "../engine/types";
 import { closest, tableByName } from "../model/names";
+import { findPrematureSelectAlias } from "../sql/select-clauses";
 import { tokenize, type Token } from "../sql/tokenizer";
 
 export interface Explanation {
@@ -184,6 +185,17 @@ const translators: Record<string, Translator> = {
     const quoted = token?.kind === "quoted";
     const sameName = sameLetters(columns, column);
     if (sameName) return wrongCase("coluna", column, sameName, quoted);
+    if (!match[1] && token) {
+      const premature = findPrematureSelectAlias(sql, token.start, column, quoted);
+      if (premature) {
+        const written = asWritten(column, token);
+        return {
+          title: `O apelido ${written} ainda não existe no ${premature.clauseName}`,
+          text: `O banco avalia o ${premature.clauseName} (${premature.stepNumber}º passo) antes do SELECT (5º passo), onde o apelido ${written} é criado.`,
+          tip: `No ${premature.clauseName}, repita a expressão ${premature.expr}. No ORDER BY (6º passo) o apelido já funciona.`
+        };
+      }
+    }
     if (quoted) {
       return {
         title: "Textos usam aspas simples",
@@ -326,8 +338,8 @@ const translators: Record<string, Translator> = {
     if (!raw) {
       return {
         title: "Função de agregação no lugar errado",
-        text: "Funções como COUNT e SUM não podem ser usadas nesta parte do comando.",
-        tip: "Para filtrar pelo resultado de uma agregação, use HAVING no lugar de WHERE."
+        text: "Funções como COUNT e SUM não podem ser usadas no WHERE (2º passo), que filtra linhas antes do GROUP BY (3º passo) formar os grupos.",
+        tip: "Para filtrar pelo resultado de uma agregação, use HAVING (4º passo) no lugar de WHERE."
       };
     }
     const column = raw.split(".").at(-1)!;

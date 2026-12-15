@@ -567,3 +567,58 @@ test("cria banco do zero, atualiza diagrama, exporta .nkm, recarrega e limpa", a
   await ready(page);
   await expect(page.getByRole("banner")).toContainText("Banco vazio");
 });
+
+test("explica o SELECT passo a passo nas 7 etapas, com prévia, seleção e erro de apelido", async ({ page }) => {
+  await openExample(page, "Marketplace");
+  const stepButton = page.getByRole("button", { name: "Passo a passo" });
+
+  await write(
+    page,
+    `SELECT d.nome AS depto, COUNT(*) AS equipe
+     FROM colaborador c JOIN departamento d ON d.id_departamento = c.id_departamento
+     WHERE c.salario >= 4000
+     GROUP BY d.nome
+     ORDER BY equipe DESC
+     LIMIT 2;`
+  );
+  await stepButton.click();
+  await ready(page);
+
+  await expect(result(page)).toContainText("Ordem de execução do SELECT (5 · 1 · 2 · 3 · 4 · 6 · 7)");
+  await expect(result(page).locator(".written-slot")).toHaveCount(7);
+  await expect(result(page).locator(".written-slot").nth(4)).toContainText("HAVING — não usado nesta consulta");
+  await expect(result(page).locator(".exec-steps > li")).toHaveCount(7);
+  await expect(result(page).locator(".exec-steps > li").nth(0)).toContainText("8 linhas");
+  await expect(result(page).locator(".exec-steps > li").nth(3)).toContainText("Não usado");
+
+  await result(page).locator(".exec-steps > li").nth(2).locator("summary").click();
+  await expect(result(page).locator(".exec-steps > li").nth(2)).toContainText("linhas no grupo");
+  await result(page).locator(".exec-steps > li").nth(6).locator("summary").click();
+  await expect(result(page).locator(".exec-steps > li").nth(6)).toContainText("2 linhas finais");
+
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  // Com vários comandos, analisa só a seleção e nunca executa o DELETE anterior
+  await write(page, "DELETE FROM colaborador;\nSELECT nome FROM departamento;");
+  await page.keyboard.press("Control+End");
+  await page.keyboard.press("Shift+Home");
+  await stepButton.click();
+  await ready(page);
+  await expect(result(page).locator(".exec-steps > li")).toHaveCount(7);
+  await run(page, "SELECT COUNT(*) FROM colaborador");
+  await expect(result(page).getByRole("cell", { name: "8" })).toBeVisible();
+
+  // Apelido definido no SELECT (5º) usado cedo demais no WHERE (2º)
+  await write(page, "SELECT nome, salario * 12 AS anual FROM colaborador WHERE anual > 50000");
+  await stepButton.click();
+  await ready(page);
+  await expect(result(page).getByRole("alert")).toContainText("O apelido anual ainda não existe no WHERE");
+  await expect(page.locator(".cm-sql-error")).toHaveText("anual");
+
+  // Comando que não é SELECT
+  await write(page, "UPDATE departamento SET nome = 'X' WHERE false");
+  await stepButton.click();
+  await ready(page);
+  await expect(result(page)).toContainText("O passo a passo é para consultas SELECT");
+});

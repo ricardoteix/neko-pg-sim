@@ -57,7 +57,19 @@ describe("explica erros reais do PostgreSQL", () => {
     ["tipos na comparação", `SELECT * FROM pessoa WHERE nome = 10`, ["texto", "número inteiro"], "="],
     ["função", "SELECT soma(1)", ["soma"], "soma"],
     ["GROUP BY", `SELECT tipo, numero FROM telefone GROUP BY tipo`, ["numero precisa estar no GROUP BY"], "numero"],
-    ["agregação no WHERE", `SELECT tipo FROM telefone WHERE COUNT(*) > 1`, ["HAVING"], "COUNT"],
+    ["agregação no WHERE", `SELECT tipo FROM telefone WHERE COUNT(*) > 1`, ["HAVING", "2º passo"], "COUNT"],
+    [
+      "apelido do SELECT no WHERE",
+      `SELECT nome, id_pessoa + 10 AS codigo FROM pessoa WHERE codigo > 12`,
+      ["O apelido codigo ainda não existe no WHERE", "2º passo", "5º passo", "id_pessoa + 10", "ORDER BY"],
+      "codigo"
+    ],
+    [
+      "apelido do SELECT no HAVING",
+      `SELECT tipo, COUNT(*) AS total FROM telefone GROUP BY tipo HAVING total > 1`,
+      ["O apelido total ainda não existe no HAVING", "4º passo", "5º passo", "COUNT(*)"],
+      "total"
+    ],
     ["número grande", "SELECT 99999999999::int", ["não cabe"], null],
     ["tabela repetida", `CREATE TABLE pessoa (id int)`, ["pessoa já existe"], null],
     ["DROP com dependentes", `DROP TABLE pessoa`, ["dependem de pessoa"], null]
