@@ -2,7 +2,6 @@
 
 ## Purpose
 Permitir que o aluno veja as tabelas, os dados, o diagrama e o efeito de cada comando sem precisar escrever SQL.
-
 ## Requirements
 ### Requirement: Listar a estrutura do banco
 O sistema SHALL listar as tabelas e views com suas colunas e tipos, indicando PK, FK e campos obrigatórios, e SHALL atualizar a lista após cada execução.
@@ -42,7 +41,7 @@ Após uma execução que altere dados, o sistema SHALL indicar as linhas inserid
 - **THEN** cada uma também traz um texto ou símbolo que indica a operação
 
 ### Requirement: Ver o diagrama
-O sistema SHALL mostrar o diagrama lógico do modelo importado e SHALL informar que ele não acompanha mudanças feitas por SQL. O sistema SHALL oferecer um link que abre o mesmo modelo no Neko Model, em outra aba.
+Quando o trabalho vier de um exemplo ou modelo `.nkm`, o sistema SHALL mostrar o diagrama lógico do modelo importado, SHALL informar que ele não acompanha mudanças feitas por SQL e SHALL oferecer um link que abre o mesmo modelo no Neko Model, em outra aba. Quando o banco tiver sido criado do zero, o sistema SHALL manter a aba Diagrama disponível, informando enquanto não houver tabelas e desenhando o diagrama lógico atualizado das tabelas, chaves e views atuais do banco após cada execução, com link para abri-lo no Neko Model.
 
 #### Scenario: Abrir o diagrama
 - **WHEN** o aluno abre o diagrama do exemplo Marketplace
@@ -52,6 +51,14 @@ O sistema SHALL mostrar o diagrama lógico do modelo importado e SHALL informar 
 - **WHEN** o aluno escolhe abrir o modelo no Neko Model
 - **THEN** o Neko Model abre em outra aba com o mesmo modelo
 - **AND** o trabalho no simulador continua aberto
+
+#### Scenario: Diagrama de banco do zero ainda sem tabelas
+- **WHEN** o aluno cria um banco do zero e abre a aba Diagrama antes de criar qualquer tabela
+- **THEN** o sistema informa que o banco ainda não tem tabelas e orienta a usar `CREATE TABLE`
+
+#### Scenario: Diagrama atualizado ao criar tabelas via SQL
+- **WHEN** o aluno cria tabelas relacionadas com `CREATE TABLE` em um banco do zero e abre a aba Diagrama
+- **THEN** o sistema desenha o diagrama lógico com as tabelas, chaves e ligações atuais do banco e oferece o link para abri-lo no Neko Model
 
 ### Requirement: Exibir conteúdo com segurança
 O sistema MUST exibir dados, nomes e mensagens como texto, sem interpretar HTML nem executar scripts.

@@ -2,7 +2,6 @@
 
 ## Purpose
 Preencher as tabelas com dados fictícios, úteis para praticar e iguais para toda a turma.
-
 ## Requirements
 ### Requirement: Dados próprios dos exemplos
 Cada exemplo pronto SHALL ter dados escritos à mão que deem resultado a todas as suas perguntas de prática.
@@ -72,4 +71,19 @@ O sistema SHALL manter o banco utilizável quando não souber preencher uma tabe
 #### Scenario: Tipo sem gerador
 - **WHEN** uma coluna obrigatória tem um tipo sem regra de geração
 - **THEN** essa tabela e as que dependem obrigatoriamente dela ficam vazias, com aviso, e as demais são preenchidas
+
+### Requirement: Perguntas que rendem gráfico
+Cada exemplo pronto SHALL ter ao menos uma pergunta de prática cujo resultado possa ser visto como gráfico, usando os dados já existentes do exemplo.
+
+#### Scenario: Pergunta da Agenda
+- **WHEN** o aluno responde quantos telefones há de cada tipo
+- **THEN** o resultado tem uma linha por tipo e o gráfico sugerido é o de barras, com a pizza como opção
+
+#### Scenario: Pergunta do Marketplace
+- **WHEN** o aluno responde quanto a loja faturou em cada mês, sem contar pedidos cancelados, com uma coluna de data para o mês
+- **THEN** o resultado tem mais de um mês e o gráfico sugerido é o de linha
+
+#### Scenario: Pergunta da Logística
+- **WHEN** o aluno responde quantas entregas há em cada situação
+- **THEN** o resultado tem uma linha por situação e o gráfico sugerido é o de barras, com a pizza como opção
 

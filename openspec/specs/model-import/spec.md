@@ -2,7 +2,6 @@
 
 ## Purpose
 Criar o banco a partir dos exemplos da aula ou de um modelo do Neko Model, sem perder o trabalho atual.
-
 ## Requirements
 ### Requirement: Abrir exemplos prontos
 O sistema SHALL oferecer os exemplos Agenda, Marketplace e Logística, em ordem de dificuldade, com minimundo e perguntas de prática.
@@ -65,11 +64,15 @@ O sistema SHALL abrir a DSL recebida em `#/open?in=<valor>`, codificada em Base6
 - **THEN** o sistema explica que o link está incompleto ou danificado e mantém o trabalho atual
 
 ### Requirement: Confirmar substituição do trabalho
-O sistema MUST pedir confirmação antes de substituir um trabalho existente por outro modelo.
+O sistema MUST pedir confirmação antes de substituir um trabalho existente por outro modelo ou por um novo banco vazio.
 
 #### Scenario: Link com trabalho existente
 - **WHEN** o aluno abre um link e já tem um trabalho salvo
 - **THEN** o sistema só substitui o banco depois da confirmação
+
+#### Scenario: Novo banco vazio com trabalho existente
+- **WHEN** o aluno já tem um trabalho aberto e escolhe criar um banco vazio
+- **THEN** o sistema pede confirmação antes de apagar o banco e substituir o texto do editor
 
 #### Scenario: Cancelar a substituição
 - **WHEN** o aluno cancela a confirmação
@@ -96,4 +99,48 @@ O sistema SHALL preservar o banco atual quando o modelo não puder ser criado e 
 #### Scenario: FK sem destino
 - **WHEN** uma coluna marcada como `fk` não gera nenhuma referência
 - **THEN** o sistema cria as tabelas e avisa qual coluna ficou sem referência
+
+### Requirement: Baixar o modelo aberto
+O sistema SHALL permitir baixar o modelo aberto como arquivo `.nkm`, com o mesmo texto que foi importado.
+
+#### Scenario: Baixar e abrir de novo
+- **WHEN** o aluno baixa o `.nkm` e o importa de novo
+- **THEN** o sistema cria as mesmas tabelas
+
+### Requirement: Compartilhar o modelo por link
+O sistema SHALL copiar um link que abre o modelo no simulador e SHALL informar que ele não leva o SQL nem as mudanças nos dados. O modelo MUST ficar depois do `#`, parte do endereço que não é enviada ao servidor.
+
+#### Scenario: Link do exemplo
+- **WHEN** o professor copia o link do Marketplace e um aluno o abre
+- **THEN** o simulador do aluno abre o Marketplace com os dados da aula e as perguntas
+
+#### Scenario: Link longo
+- **WHEN** o link passa de 2.000 caracteres
+- **THEN** o sistema copia o link e avisa que alguns aplicativos podem cortá-lo, sugerindo enviar o arquivo `.nkm`
+
+#### Scenario: Cópia bloqueada
+- **WHEN** o navegador não permite copiar
+- **THEN** o sistema mostra o link selecionado para ser copiado à mão
+
+### Requirement: Criar banco vazio do zero
+O sistema SHALL permitir iniciar um banco PostgreSQL vazio, sem escolher um exemplo nem importar um modelo `.nkm`, tanto pela janela inicial quanto pelo menu principal.
+
+#### Scenario: Começar do zero na primeira visita
+- **WHEN** o aluno abre o simulador sem trabalho salvo e escolhe "Começar com um banco vazio"
+- **THEN** o sistema cria um banco sem tabelas nem views, exibe "Banco vazio" no cabeçalho e habilita o editor para comandos SQL
+
+#### Scenario: Novo banco vazio pelo menu principal
+- **WHEN** o aluno escolhe "Novo banco vazio" no menu principal e confirma a substituição do trabalho atual
+- **THEN** o sistema substitui o banco atual por um banco sem tabelas e coloca o comentário inicial no editor
+
+### Requirement: Exportar modelo de um banco criado do zero
+Em um banco criado do zero que já possua pelo menos uma tabela ou view, o sistema SHALL permitir baixar o modelo lógico correspondente como `.nkm`, copiar seu link para o simulador e abri-lo no Neko Model. Enquanto o banco não tiver tabelas nem views, essas ações SHALL aparecer desativadas com o motivo por escrito.
+
+#### Scenario: Banco vazio ainda sem tabelas
+- **WHEN** o banco foi criado do zero, ainda não tem tabelas e o aluno abre o menu principal
+- **THEN** "Baixar modelo (.nkm)", "Copiar link do modelo" e "Abrir no Neko Model" aparecem desativadas informando que é preciso criar pelo menos uma tabela primeiro
+
+#### Scenario: Banco do zero após criar tabelas
+- **WHEN** o aluno cria tabelas com `CREATE TABLE` em um banco do zero e escolhe "Baixar modelo (.nkm)"
+- **THEN** o navegador baixa um arquivo `.nkm` válido contendo as tabelas criadas
 

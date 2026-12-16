@@ -8,27 +8,82 @@ on:
 permissions:
   contents: read
 
+# Um release por vez na main; em pull requests, a execução nova cancela a anterior
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      bumped: ${{ steps.version.outputs.bumped }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags e histórico, para calcular a versão
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
+      # Antes do build, para o Sobre do site publicado mostrar a versão nova.
+      # Só altera os arquivos aqui no CI; o commit é feito pelo job release, se tudo passar.
+      - name: Calcular a versão
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+            node scripts/bump-version.mjs --apply --github-output "$GITHUB_OUTPUT" --notes-file release-notes.md
+          else
+            node scripts/bump-version.mjs --dry-run
+          fi
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e # também gera o build em dist/
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && steps.version.outputs.bumped == 'true'
+        with:
+          name: release-files
+          path: |
+            package.json
+            package-lock.json
+            CHANGELOG.md
+            release-notes.md
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:
           path: dist
 
-  deploy:
+  release:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.bumped == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-files
+      - name: Commit, tag e GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.test.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md
+          git commit -m "chore(release): $TAG [skip ci]"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin HEAD:main --follow-tags
+          gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+
+  deploy:
+    needs: [test, release]
+    if: >-
+      always() && github.ref == 'refs/heads/main' && needs.test.result == 'success' &&
+      (needs.release.result == 'success' || needs.release.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       pages: write

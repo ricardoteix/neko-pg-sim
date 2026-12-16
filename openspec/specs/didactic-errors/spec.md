@@ -2,10 +2,9 @@
 
 ## Purpose
 Explicar em português os erros do PostgreSQL, mostrando onde estão e como corrigi-los.
-
 ## Requirements
 ### Requirement: Explicar erros comuns em português
-O sistema SHALL explicar em português, com o que aconteceu e como resolver, estes erros: sintaxe, tabela inexistente, coluna inexistente, chave duplicada, FK inválida, campo obrigatório vazio, texto longo demais, valor de tipo errado, comparação entre tipos diferentes, coluna fora do `GROUP BY` e transação com erro.
+O sistema SHALL explicar em português, com o que aconteceu e como resolver, estes erros: sintaxe, tabela inexistente, coluna inexistente, apelido do `SELECT` usado antes da etapa 5, agregação usada no `WHERE`, chave duplicada, FK inválida, campo obrigatório vazio, texto longo demais, valor de tipo errado, comparação entre tipos diferentes, coluna fora do `GROUP BY` e transação com erro.
 
 #### Scenario: Inserir filho sem pai
 - **WHEN** o aluno insere um telefone para a pessoa 99, que não existe
@@ -18,6 +17,14 @@ O sistema SHALL explicar em português, com o que aconteceu e como resolver, est
 #### Scenario: Campo obrigatório
 - **WHEN** o aluno insere uma pessoa com `nome` nulo
 - **THEN** o sistema explica que `nome` é obrigatório em `Pessoa`
+
+#### Scenario: Apelido do SELECT usado no WHERE ou HAVING
+- **WHEN** o aluno define um apelido com `AS` no `SELECT` e tenta usá-lo no `WHERE` ou no `HAVING`
+- **THEN** o sistema explica que aquela cláusula é avaliada antes do `SELECT` (5º passo), onde o apelido é criado, indica que no `ORDER BY` (6º passo) ele já funciona e sugere repetir a expressão original
+
+#### Scenario: Função de agregação no WHERE
+- **WHEN** o aluno usa `COUNT`, `SUM` ou outra função de agregação dentro do `WHERE`
+- **THEN** o sistema explica que o `WHERE` (2º passo) filtra linhas antes do `GROUP BY` (3º passo) e orienta a usar `HAVING` (4º passo)
 
 ### Requirement: Apontar o local do erro
 Quando o banco informar a posição do erro, o sistema SHALL destacá-la no editor.

@@ -129,6 +129,25 @@ Depois, ajuste o caminho em `src/model/neko.ts`, apague a pasta da versão antig
 
 Cada envio à branch `main` roda os testes e publica no GitHub Pages. No repositório, escolha **Settings → Pages → Source: GitHub Actions**.
 
+### Versões
+
+A versão sobe quando uma change do OpenSpec é arquivada (`/opsx:archive`) e enviada à `main`. O CI calcula a versão antes do build, para o Sobre já mostrá-la, e, se os testes passarem, faz o commit `chore(release): vX.Y.Z [skip ci]`, a tag, a GitHub Release e a entrada no [`CHANGELOG.md`](CHANGELOG.md).
+
+| Desde a última tag | Versão |
+|---|---|
+| change arquivada com `**BREAKING**` no `proposal.md` | major |
+| change arquivada | minor |
+| nenhuma change, mas commits `fix:`, `perf:` ou `revert:` | patch |
+| nenhuma change, só `feat:` e outros | nenhuma: os commits entram na próxima versão |
+
+Várias changes no mesmo envio geram uma só versão. Uma versão maior que a última tag escrita à mão no `package.json` é publicada como está. Para ver a próxima versão sem alterar nada:
+
+```bash
+node scripts/bump-version.mjs
+```
+
+Depois de cada release, rode `git pull` antes do próximo commit. Tags criadas à mão vão junto com `git push --follow-tags`.
+
 ## Licença
 
 Código disponível para **uso não comercial**, sob a [PolyForm Noncommercial 1.0.0](LICENSE). Você pode usar, modificar e distribuir, inclusive em instituições de ensino. Para uso comercial, fale com o autor.
