@@ -86,6 +86,39 @@ export function splitStatements(sql: string): Statement[] {
   return statements;
 }
 
+/**
+ * O comando onde está o cursor, como no DBeaver: vale do início do comando até o `;` dele.
+ * Entre dois comandos, fica com o que está na mesma linha do cursor; numa linha só de
+ * espaços ou comentários, com o comando anterior (o que acabou de ser escrito).
+ */
+export function statementAt(sql: string, pos: number): { sql: string; offset: number } | null {
+  const ranges: { start: number; end: number; stop: number }[] = [];
+  let first: Token | null = null;
+  let last: Token | null = null;
+  for (const token of tokenize(sql)) {
+    if (token.kind === "symbol" && token.text === ";") {
+      if (first && last) ranges.push({ start: first.start, end: last.end, stop: token.end });
+      first = last = null;
+    } else {
+      first ??= token;
+      last = token;
+    }
+  }
+  if (first && last) ranges.push({ start: first.start, end: last.end, stop: last.end });
+  if (!ranges.length) return null;
+
+  const sameLine = (a: number, b: number) => !sql.slice(Math.min(a, b), Math.max(a, b)).includes("\n");
+  let chosen = ranges.find((r) => r.start <= pos && pos <= r.stop);
+  if (!chosen) {
+    const before = ranges.filter((r) => r.stop < pos).at(-1);
+    const after = ranges.find((r) => r.start > pos);
+    if (before && sameLine(before.stop, pos)) chosen = before;
+    else if (after && sameLine(pos, after.start)) chosen = after;
+    else chosen = before ?? after!;
+  }
+  return { sql: sql.slice(chosen.start, chosen.end), offset: chosen.start };
+}
+
 const isWord = (token: Token | undefined, ...words: string[]) =>
   token?.kind === "word" && words.includes(token.text.toUpperCase());
 

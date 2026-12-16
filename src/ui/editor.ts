@@ -4,7 +4,11 @@ import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
 import type { SchemaInfo } from "../engine/types";
+import { statementAt } from "../sql/tokenizer";
 import { sqlLanguage } from "./completion";
+
+/** O que executar quando não há seleção: o comando sob o cursor ou o script inteiro. */
+export type RunScope = "statement" | "all";
 
 const setError = StateEffect.define<{ from: number; to: number } | null>();
 const errorField = StateField.define<DecorationSet>({
@@ -45,7 +49,7 @@ export class Editor {
 
   constructor(
     parent: HTMLElement,
-    private onRun: () => void,
+    private onRun: (scope: RunScope) => void,
     private onChange: (id: string, text: string) => void
   ) {
     const initial = this.createState("");
@@ -55,7 +59,12 @@ export class Editor {
 
   private extensions(): Extension[] {
     return [
-      Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => (this.onRun(), true) }])),
+      Prec.highest(
+        keymap.of([
+          { key: "Mod-Enter", run: () => (this.onRun("statement"), true) },
+          { key: "Shift-Mod-Enter", run: () => (this.onRun("all"), true) }
+        ])
+      ),
       basicSetup,
       this.language.of(sqlLanguage(this.schema)),
       syntaxHighlighting(colors),
@@ -122,10 +131,15 @@ export class Editor {
     this.states.delete(id);
   }
 
-  /** A seleção, se houver, ou o texto inteiro, com a posição de onde começa. */
-  get target(): { sql: string; offset: number } {
-    const { from, to, empty } = this.view.state.selection.main;
-    return empty ? { sql: this.text, offset: 0 } : { sql: this.view.state.sliceDoc(from, to), offset: from };
+  /**
+   * A seleção, se houver; senão o comando sob o cursor ou o texto inteiro, conforme `scope`.
+   * Vem com a posição de onde começa, para marcar erros no lugar certo.
+   */
+  target(scope: RunScope = "all"): { sql: string; offset: number } {
+    const { from, to, empty, head } = this.view.state.selection.main;
+    if (!empty) return { sql: this.view.state.sliceDoc(from, to), offset: from };
+    if (scope === "statement") return statementAt(this.text, head) ?? { sql: this.text, offset: 0 };
+    return { sql: this.text, offset: 0 };
   }
 
   suggest(schema: SchemaInfo): void {

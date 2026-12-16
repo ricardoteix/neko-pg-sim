@@ -30,7 +30,7 @@ import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
 import { showAbout, showLink } from "./ui/about";
 import { renderBrief } from "./ui/brief-panel";
 import { confirmDialog, h, plural } from "./ui/dom";
-import { Editor } from "./ui/editor";
+import { Editor, type RunScope } from "./ui/editor";
 import { dataGrid } from "./ui/grid";
 import { Menu, type MenuSection } from "./ui/menu";
 import { message, renderOutcome } from "./ui/results";
@@ -122,7 +122,7 @@ export class App {
             this.runButton,
             this.stepButton,
             this.stopButton,
-            h("span", { class: "muted" }, "Ctrl+Enter. Com um trecho selecionado, executa só ele.")
+            h("span", { class: "muted" }, "Ctrl+Enter: comando onde está o cursor · Ctrl+Shift+Enter: script todo · Com um trecho selecionado, executa só ele.")
           ),
           this.txBar,
           this.tabs.list,
@@ -136,7 +136,7 @@ export class App {
     );
     this.editor = new Editor(
       this.editorHost,
-      () => void this.run(),
+      (scope) => void this.run(undefined, scope),
       (id, text) => {
         const item = this.scripts.find((s) => s.id === id);
         if (item) item.text = text;
@@ -544,10 +544,10 @@ export class App {
 
   // ---------- Execução ----------
 
-  private async run(command?: string): Promise<void> {
+  private async run(command?: string, scope: RunScope = "all"): Promise<void> {
     if (this.busy || !this.workspace?.engine) return;
     const tabId = this.activeScriptId;
-    const { sql, offset } = command ? { sql: command, offset: 0 } : this.editor.target;
+    const { sql, offset } = command ? { sql: command, offset: 0 } : this.editor.target(scope);
     this.editor.showError(null, tabId);
     this.tabs.select("result");
     if (splitStatements(sql).length === 0) {
@@ -584,7 +584,7 @@ export class App {
   private async explainSelect(): Promise<void> {
     if (this.busy || !this.workspace?.engine) return;
     const tabId = this.activeScriptId;
-    const { sql, offset } = this.editor.target;
+    const { sql, offset } = this.editor.target();
     this.editor.showError(null, tabId);
     this.tabs.select("result");
 

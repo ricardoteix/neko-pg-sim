@@ -100,6 +100,17 @@ test("executa só a seleção e marca o erro no lugar certo", async ({ page }) =
   await expect(page.locator(".cm-sql-error")).toHaveText("nme");
 });
 
+test("Ctrl+Enter executa só o comando do cursor e Ctrl+Shift+Enter, o script todo", async ({ page }) => {
+  await openExample(page);
+  await write(page, `SELECT 'primeiro' AS qual;\nSELECT 'segundo' AS qual;`);
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.press("Control+Enter");
+  await expect(result(page)).toContainText("primeiro");
+  await expect(result(page)).not.toContainText("segundo");
+  await page.keyboard.press("Control+Shift+Enter");
+  await expect(result(page)).toContainText("segundo");
+});
+
 test("a tabela sugerida pelo editor funciona", async ({ page }) => {
   await openExample(page, "Marketplace");
   await write(page, "SELECT * FROM ");

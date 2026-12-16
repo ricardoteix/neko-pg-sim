@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findWholeTableWrites, hasCommit, splitStatements } from "../../src/sql/tokenizer";
+import { findWholeTableWrites, hasCommit, splitStatements, statementAt } from "../../src/sql/tokenizer";
 
 describe("splitStatements", () => {
   it("ignora ; em textos, comentários e $$", () => {
@@ -43,4 +43,29 @@ describe("findWholeTableWrites", () => {
 it("hasCommit reconhece COMMIT só como comando", () => {
   expect(hasCommit("INSERT INTO a VALUES (1); COMMIT; SELECT 1")).toBe(true);
   expect(hasCommit("SELECT 'COMMIT' -- COMMIT")).toBe(false);
+});
+
+describe("statementAt", () => {
+  const sql = "SELECT 1;\nSELECT 'a;b'\n  FROM t;\n\n-- comentário\nSELECT 3";
+  const at = (marker: string, shift = 0) => statementAt(sql, sql.indexOf(marker) + shift)?.sql;
+
+  it("pega o comando onde está o cursor, mesmo em várias linhas", () => {
+    expect(at("SELECT 1", 3)).toBe("SELECT 1");
+    expect(at("FROM t", 2)).toBe("SELECT 'a;b'\n  FROM t");
+    expect(at("SELECT 3", 8)).toBe("SELECT 3");
+  });
+  it("logo depois do ; ainda é o mesmo comando", () => {
+    expect(at("SELECT 1;", 9)).toBe("SELECT 1");
+    expect(at("FROM t;", 7)).toBe("SELECT 'a;b'\n  FROM t");
+  });
+  it("em linha vazia ou de comentário fica com o comando anterior", () => {
+    expect(at("\n\n--", 1)).toBe("SELECT 'a;b'\n  FROM t");
+    expect(at("comentário")).toBe("SELECT 'a;b'\n  FROM t");
+  });
+  it("antes do primeiro comando fica com o primeiro e devolve a posição", () => {
+    expect(statementAt("  \n  SELECT 1; SELECT 2", 0)).toEqual({ sql: "SELECT 1", offset: 5 });
+  });
+  it("sem comandos devolve null", () => {
+    expect(statementAt("  -- nada\n", 3)).toBeNull();
+  });
 });
