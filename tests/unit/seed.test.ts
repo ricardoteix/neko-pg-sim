@@ -37,7 +37,7 @@ describe.each(EXAMPLES)("%s", (name) => {
 });
 
 it("repete os dados e ignora mudanças visuais", async () => {
-  const dsl = readExample("02-next-marketplace.nkm");
+  const dsl = readExample("02-neko-marketplace.nkm");
   const moved = dsl.replace(/\[pos: \d+, \d+\]/g, "[pos: 1, 2, fill: #ffffff]").replace(/^nota .*$|^N1 .*$/gm, "");
   expect(moved).not.toBe(dsl);
   const a = await database(ddlOf(dsl));
@@ -48,7 +48,7 @@ it("repete os dados e ignora mudanças visuais", async () => {
 });
 
 it("separa as subclasses da especialização", async () => {
-  const { pg, query } = await seeded(ddlOf(readExample("03-next-logistica.nkm")));
+  const { pg, query } = await seeded(ddlOf(readExample("03-neko-logistica.nkm")));
   expect(await query("SELECT * FROM Coordenador JOIN Entregador USING (id_colaborador)")).toEqual([]);
   await pg.close();
 });

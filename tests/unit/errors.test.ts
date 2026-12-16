@@ -10,7 +10,7 @@ let pg: PGlite;
 let schema: SchemaInfo;
 
 beforeAll(async () => {
-  ({ pg, schema } = await database(exampleSql("01-next-agenda")));
+  ({ pg, schema } = await database(exampleSql("01-neko-agenda")));
 });
 afterAll(() => pg.close());
 

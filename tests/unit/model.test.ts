@@ -64,7 +64,7 @@ Faz -- Pedido : (1, 1)`);
   });
 
   it("desenha o diagrama lógico", () => {
-    expect(renderDiagram(buildModel(readExample("02-next-marketplace.nkm")).ast)).toContain("item_pedido");
+    expect(renderDiagram(buildModel(readExample("02-neko-marketplace.nkm")).ast)).toContain("item_pedido");
   });
 });
 

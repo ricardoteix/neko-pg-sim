@@ -80,7 +80,7 @@ it("reconhece quando não há dados iniciais", () => {
 });
 
 it.each([
-  ["NExT Logística", "next-logistica"],
+  ["Neko Logística", "neko-logistica"],
   ["  a/b\\c: d?  ", "a-b-c-d"],
   ["日本", "modelo"],
   ["", "modelo"]

@@ -1,5 +1,5 @@
 modeloLogico
-titulo "NExT Agenda"
+titulo "Neko Agenda"
 tema default
 notacao both
 dialeto postgresql

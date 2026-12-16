@@ -7,20 +7,20 @@ import { database, ddlOf, EXAMPLES, exampleSql, readExample } from "./helpers";
 
 /** Uma resposta correta para cada pergunta de exemplos/minimundos.md, na ordem. */
 const ANSWERS: Record<(typeof EXAMPLES)[number], string[]> = {
-  "01-next-agenda": [
+  "01-neko-agenda": [
     `SELECT nome FROM pessoa WHERE apelido IS NULL`,
     `SELECT p.nome, t.numero FROM pessoa p JOIN telefone t ON t.id_pessoa = p.id_pessoa WHERE t.tipo = 'celular'`,
     `SELECT p.nome FROM pessoa p LEFT JOIN email e ON e.id_pessoa = p.id_pessoa WHERE e.id_email IS NULL`,
     `SELECT tipo, COUNT(*) AS total FROM telefone GROUP BY tipo`
   ],
-  "02-next-marketplace": [
+  "02-neko-marketplace": [
     `SELECT d.nome, COUNT(c.id_colaborador) FROM departamento d LEFT JOIN colaborador c USING (id_departamento) GROUP BY d.nome`,
     `SELECT c.nome, s.nome FROM colaborador c LEFT JOIN colaborador s ON s.id_colaborador = c.id_supervisor`,
     `SELECT nome FROM produto WHERE id_produto NOT IN (SELECT id_produto FROM item_pedido)`,
     `SELECT c.nome, SUM(i.quantidade * i.preco_unitario) FROM categoria c JOIN produto p USING (id_categoria) JOIN item_pedido i USING (id_produto) JOIN pedido o USING (id_pedido) WHERE o.status <> 'cancelado' GROUP BY c.nome`,
     `SELECT date_trunc('month', o.data_pedido)::date AS mes, SUM(i.quantidade * i.preco_unitario) AS total FROM pedido o JOIN item_pedido i USING (id_pedido) WHERE o.status <> 'cancelado' GROUP BY mes`
   ],
-  "03-next-logistica": [
+  "03-neko-logistica": [
     `SELECT v.placa, c.nome FROM veiculo v JOIN entregador USING (id_veiculo) JOIN colaborador c USING (id_colaborador) WHERE v.cor <> 'branco' OR NOT v.tem_adesivo`,
     `SELECT id_pacote FROM entrega GROUP BY id_pacote HAVING COUNT(*) > 1`,
     `SELECT * FROM vw_andamento_rota WHERE entregues < qtd_pacotes_prevista`,
@@ -51,9 +51,9 @@ describe.each(EXAMPLES)("%s", (name) => {
 });
 
 it.each([
-  ["01-next-agenda", "bars", ["bars", "pie"]],
-  ["02-next-marketplace", "line", ["line", "bars"]],
-  ["03-next-logistica", "bars", ["bars", "pie"]]
+  ["01-neko-agenda", "bars", ["bars", "pie"]],
+  ["02-neko-marketplace", "line", ["line", "bars"]],
+  ["03-neko-logistica", "bars", ["bars", "pie"]]
 ] as const)("a última pergunta de %s rende gráfico", async (name, kind, kinds) => {
   const { pg, schema } = await database(exampleSql(name));
   const { results } = await runSql(pg, ANSWERS[name].at(-1)!, schema, false);
@@ -63,7 +63,7 @@ it.each([
 });
 
 it("os documentos da Logística são inválidos", () => {
-  const sql = readExample("03-next-logistica.seed.sql");
+  const sql = readExample("03-neko-logistica.seed.sql");
   const cpfs = [...sql.matchAll(/'(\d{11})', '[a-z.]+@/g)].map((m) => m[1]);
   const cnpjs = [...sql.matchAll(/'(\d{14})'/g)].map((m) => m[1]);
   expect([cpfs.length, cnpjs.length]).toEqual([6, 3]);

@@ -244,7 +244,9 @@ export class App {
     const dsl = source.dsl;
     // O modelo de um exemplo que chega por link, arquivo ou texto traz também os dados da aula
     if (dsl !== null && !source.example && source.fill) {
-      const example = EXAMPLES.find((e) => sameText(e.dsl, dsl));
+      // Os exemplos se chamavam "NExT …": links e arquivos antigos continuam valendo
+      const current = dsl.replace(/^(\s*titulo\s+")NExT /m, "$1Neko ");
+      const example = EXAMPLES.find((e) => sameText(e.dsl, current));
       if (example) source = { dsl, example };
     }
     if (this.workspace) {

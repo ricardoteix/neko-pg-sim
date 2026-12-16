@@ -4,7 +4,7 @@ import { readSchema } from "../../src/engine/core";
 import { buildModel } from "../../src/model/build";
 import { generateSQL, parseLogicalDSL } from "../../src/model/neko";
 
-export const EXAMPLES = ["01-next-agenda", "02-next-marketplace", "03-next-logistica"] as const;
+export const EXAMPLES = ["01-neko-agenda", "02-neko-marketplace", "03-neko-logistica"] as const;
 export const readExample = (file: string) => readFileSync(`exemplos/${file}`, "utf8");
 export const ddlOf = (dsl: string) => generateSQL(parseLogicalDSL(dsl), { dialect: "postgresql" });
 

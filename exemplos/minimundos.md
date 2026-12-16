@@ -4,11 +4,11 @@ Versão ampliada dos textos de [detalhe.md](./detalhe.md). Os trechos em **negri
 
 | Nível | Minimundo | Modelo | O que dá para praticar |
 |---|---|---|---|
-| 1 | NExT Agenda | [01-next-agenda.nkm](./01-next-agenda.nkm) | `INSERT`, `SELECT`, `WHERE`, `NULL`, primeiro `JOIN` (1:N), primeiro `GROUP BY` |
-| 2 | NExT Marketplace | [02-next-marketplace.nkm](./02-next-marketplace.nkm) | N:M, `GROUP BY`, `LEFT JOIN`, autorrelacionamento |
-| 3 | NExT Logística | [03-next-logistica.nkm](./03-next-logistica.nkm) | Especialização, 1:1, FK composta, datas com hora |
+| 1 | Neko Agenda | [01-neko-agenda.nkm](./01-neko-agenda.nkm) | `INSERT`, `SELECT`, `WHERE`, `NULL`, primeiro `JOIN` (1:N), primeiro `GROUP BY` |
+| 2 | Neko Marketplace | [02-neko-marketplace.nkm](./02-neko-marketplace.nkm) | N:M, `GROUP BY`, `LEFT JOIN`, autorrelacionamento |
+| 3 | Neko Logística | [03-neko-logistica.nkm](./03-neko-logistica.nkm) | Especialização, 1:1, FK composta, datas com hora |
 
-## 1. NExT Agenda
+## 1. Neko Agenda
 
 Uma agenda guarda pessoas. Cada pessoa tem nome, **pode ter um apelido** e uma data de nascimento, **que nem sempre é conhecida**. Ela pode ter vários e-mails e vários telefones. De cada telefone importa o número e o tipo (celular, casa, trabalho). Quero saber também a idade de cada pessoa, **calculada a partir da data de nascimento**.
 
@@ -25,9 +25,9 @@ Uma agenda guarda pessoas. Cada pessoa tem nome, **pode ter um apelido** e uma d
 3. Quem não tem nenhum e-mail cadastrado?
 4. Quantos telefones há de cada tipo? Use GROUP BY e veja o resultado como gráfico.
 
-## 2. NExT Marketplace
+## 2. Neko Marketplace
 
-O NExT Marketplace é uma loja organizada em departamentos (Vendas, Logística, Tecnologia e Marketing). Cada colaborador trabalha em um departamento e exerce uma função, e guardamos seu nome, e-mail, data de admissão e salário. **Um colaborador pode ter um supervisor, que também é colaborador.** Um colaborador pode ter várias formações, e uma mesma formação pode ser de vários colaboradores, com o ano de conclusão registrado em cada caso. **Cada formação tem nome e nível (técnico, graduação, especialização).** Ele também pode ter dependentes, dos quais guardamos nome, data de nascimento e parentesco.
+O Neko Marketplace é uma loja organizada em departamentos (Vendas, Logística, Tecnologia e Marketing). Cada colaborador trabalha em um departamento e exerce uma função, e guardamos seu nome, e-mail, data de admissão e salário. **Um colaborador pode ter um supervisor, que também é colaborador.** Um colaborador pode ter várias formações, e uma mesma formação pode ser de vários colaboradores, com o ano de conclusão registrado em cada caso. **Cada formação tem nome e nível (técnico, graduação, especialização).** Ele também pode ter dependentes, dos quais guardamos nome, data de nascimento e parentesco.
 
 A loja vende produtos, com nome, preço e estoque, e cada produto pertence a uma categoria. **Os clientes têm nome, e-mail e, se informarem, cidade. Eles fazem pedidos, e cada pedido tem data, status (aberto, pago, enviado, cancelado) e um ou mais produtos. De cada produto do pedido guardamos a quantidade e o preço cobrado no dia. Um pedido pode ser atendido por um colaborador ou feito direto pelo site, sem vendedor.**
 
@@ -49,9 +49,9 @@ O tempo de casa **e o total do pedido** não são armazenados, pois são calcula
 4. Quanto cada categoria faturou, sem contar pedidos cancelados?
 5. Quanto a loja faturou em cada mês, sem contar pedidos cancelados? Para obter o mês, use date_trunc('month', data_pedido)::date e veja o resultado como gráfico.
 
-## 3. NExT Logística
+## 3. Neko Logística
 
-A NExT Logística conta com colaboradores que podem ser coordenadores de operação **ou** entregadores. **De todos guardamos nome, CPF, e-mail e telefone; do coordenador, também o turno; do entregador, também a CNH.** Cada entregador deve ter um veículo de entrega (moto, carro ou caminhão), **de uso exclusivo e identificado pela placa. Pode haver veículos sem entregador.** Os veículos devem ser brancos e usar o adesivo da empresa, **e a cor e a presença do adesivo são registradas na vistoria.**
+A Neko Logística conta com colaboradores que podem ser coordenadores de operação **ou** entregadores. **De todos guardamos nome, CPF, e-mail e telefone; do coordenador, também o turno; do entregador, também a CNH.** Cada entregador deve ter um veículo de entrega (moto, carro ou caminhão), **de uso exclusivo e identificado pela placa. Pode haver veículos sem entregador.** Os veículos devem ser brancos e usar o adesivo da empresa, **e a cor e a presença do adesivo são registradas na vistoria.**
 
 **Cada rota tem uma data, uma região e uma quantidade prevista de pacotes, é percorrida por um entregador e acompanhada por um coordenador.** Cada pacote **tem código de rastreio, peso e endereço de entrega**, é enviado por uma loja parceira e pertence a um cliente. **Na rota, cada pacote tem uma ordem de parada e um status (pendente, entregue, falhou). Se a entrega falhar, o pacote pode entrar na rota de outro dia.**
 

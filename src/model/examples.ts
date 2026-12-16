@@ -1,9 +1,9 @@
-import agendaDsl from "../../exemplos/01-next-agenda.nkm?raw";
-import agendaSeed from "../../exemplos/01-next-agenda.seed.sql?raw";
-import marketplaceDsl from "../../exemplos/02-next-marketplace.nkm?raw";
-import marketplaceSeed from "../../exemplos/02-next-marketplace.seed.sql?raw";
-import logisticaDsl from "../../exemplos/03-next-logistica.nkm?raw";
-import logisticaSeed from "../../exemplos/03-next-logistica.seed.sql?raw";
+import agendaDsl from "../../exemplos/01-neko-agenda.nkm?raw";
+import agendaSeed from "../../exemplos/01-neko-agenda.seed.sql?raw";
+import marketplaceDsl from "../../exemplos/02-neko-marketplace.nkm?raw";
+import marketplaceSeed from "../../exemplos/02-neko-marketplace.seed.sql?raw";
+import logisticaDsl from "../../exemplos/03-neko-logistica.nkm?raw";
+import logisticaSeed from "../../exemplos/03-neko-logistica.seed.sql?raw";
 import minimundos from "../../exemplos/minimundos.md?raw";
 import { parseBriefs, type Brief } from "./briefs";
 

@@ -27,7 +27,7 @@ INSERT INTO cliente (id_cliente, nome, telefone) VALUES
   (4, 'Karina Bastos', '(00) 90000-0204');
 
 INSERT INTO loja_parceira (id_loja, nome, cnpj) VALUES
-  (1, 'NExT Marketplace', '00000000000100'),
+  (1, 'Neko Marketplace', '00000000000100'),
   (2, 'Livraria Exemplo', '00000000000200'),
   (3, 'Casa Exemplo', '00000000000300');
 

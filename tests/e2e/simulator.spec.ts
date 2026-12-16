@@ -256,7 +256,7 @@ test("segunda aba não abre o banco", async ({ page, context }) => {
   await page.close();
   await second.getByRole("button", { name: "Tentar de novo" }).click();
   await ready(second);
-  await expect(second.getByRole("banner")).toContainText("NExT Agenda");
+  await expect(second.getByRole("banner")).toContainText("Neko Agenda");
 });
 
 test("recria o banco quando o navegador o apagou", async ({ page }) => {
@@ -355,13 +355,22 @@ test("abre o modelo do exemplo no Neko Model", async ({ page, context }) => {
   const [tab] = await Promise.all([context.waitForEvent("page"), page.getByRole("link", { name: /Neko Model/ }).click()]);
   await tab.waitForURL(/neko-model/);
   const value = /in=([\w-]+)/.exec(new URL(tab.url()).hash)![1]!;
-  expect(Buffer.from(value, "base64url").toString()).toBe(readFileSync("exemplos/01-next-agenda.nkm", "utf8"));
-  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+  expect(Buffer.from(value, "base64url").toString()).toBe(readFileSync("exemplos/01-neko-agenda.nkm", "utf8"));
+  await expect(page.getByRole("banner")).toContainText("Neko Agenda");
+});
+
+test("reconhece o exemplo aberto por link com o nome antigo NExT", async ({ page }) => {
+  const dsl = readFileSync("exemplos/02-neko-marketplace.nkm", "utf8").replace('titulo "Neko ', 'titulo "NExT ');
+  await page.goto(`/#/open?in=${base64url(dsl)}`);
+  await ready(page);
+  await expect(page.getByRole("complementary", { name: "Enunciado" }).getByRole("heading", { name: "Pratique" })).toBeVisible();
+  await run(page, "SELECT * FROM colaborador");
+  await expect(result(page)).toContainText("Otávio Reis");
 });
 
 test("os desafios ficam à vista em janelas menores e em exemplos abertos por link", async ({ page }) => {
   const brief = page.getByRole("complementary", { name: "Enunciado" });
-  const dsl = readFileSync("exemplos/02-next-marketplace.nkm", "utf8");
+  const dsl = readFileSync("exemplos/02-neko-marketplace.nkm", "utf8");
   await page.setViewportSize({ width: 1093, height: 615 }); // notebook de 1366x768 com zoom de 125%
   await page.goto(`/#/open?in=${base64url(dsl)}`);
   await ready(page);
@@ -432,19 +441,19 @@ test("o gráfico cabe na tela do celular", async ({ page }) => {
 test("baixa o modelo, as tabelas e os dados iniciais pelo menu", async ({ page }) => {
   await openExample(page);
   await run(page, "UPDATE pessoa SET nome = 'MUDOU' WHERE id_pessoa = 1");
-  const dsl = readFileSync("exemplos/01-next-agenda.nkm", "utf8");
-  expect(await downloadFrom(page, /^Baixar modelo/)).toEqual({ name: "next-agenda.nkm", text: dsl });
+  const dsl = readFileSync("exemplos/01-neko-agenda.nkm", "utf8");
+  expect(await downloadFrom(page, /^Baixar modelo/)).toEqual({ name: "neko-agenda.nkm", text: dsl });
 
   const all = await downloadFrom(page, /^Criação \+ dados/);
-  expect(all.name).toBe("next-agenda.sql");
+  expect(all.name).toBe("neko-agenda.sql");
   expect(all.text).toContain("Não inclui as mudanças");
   expect(all.text).toContain("Ana Souza");
   expect(all.text).not.toContain("MUDOU");
 
   const ddl = await downloadFrom(page, /^Só a criação/);
-  expect([ddl.name, /CREATE TABLE/.test(ddl.text), /INSERT/.test(ddl.text)]).toEqual(["next-agenda-criacao.sql", true, false]);
+  expect([ddl.name, /CREATE TABLE/.test(ddl.text), /INSERT/.test(ddl.text)]).toEqual(["neko-agenda-criacao.sql", true, false]);
   const data = await downloadFrom(page, /^Só os dados/);
-  expect([data.name, /CREATE TABLE/.test(data.text), /INSERT/.test(data.text)]).toEqual(["next-agenda-dados.sql", false, true]);
+  expect([data.name, /CREATE TABLE/.test(data.text), /INSERT/.test(data.text)]).toEqual(["neko-agenda-dados.sql", false, true]);
 });
 
 test("menu pelo teclado, com ações indisponíveis explicadas", async ({ page }) => {
@@ -598,11 +607,11 @@ test("cria banco do zero, atualiza diagrama, exporta .nkm, recarrega e limpa", a
   await page.getByRole("button", { name: /Agenda/ }).click();
   await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
   await ready(page);
-  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+  await expect(page.getByRole("banner")).toContainText("Neko Agenda");
 
   await choose(page, /^Novo banco vazio/);
   await dialog(page).getByRole("button", { name: "Cancelar" }).click();
-  await expect(page.getByRole("banner")).toContainText("NExT Agenda");
+  await expect(page.getByRole("banner")).toContainText("Neko Agenda");
   await choose(page, /^Novo banco vazio/);
   await dialog(page).getByRole("button", { name: "Criar banco vazio" }).click();
   await ready(page);
