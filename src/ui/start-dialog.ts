@@ -34,11 +34,16 @@ export class StartDialog {
     this.dialog = h(
       "dialog",
       { class: "start", "aria-labelledby": "start-title" },
-      h("h1", { id: "start-title" }, "Pratique SQL no navegador"),
       h(
-        "p",
-        {},
-        "Escolha um exemplo, comece com um banco vazio ou traga um modelo feito no Neko Model. Tudo roda no seu computador, sem cadastro."
+        "div",
+        { class: "start-head" },
+        h("img", { src: "./logo-circle.png", alt: "", width: 72, height: 72, class: "start-logo" }),
+        h("h1", { id: "start-title" }, "Pratique SQL no navegador"),
+        h(
+          "p",
+          {},
+          "Escolha um exemplo, comece com um banco vazio ou traga um modelo feito no Neko Model. Tudo roda no seu computador, sem cadastro."
+        )
       ),
       this.error,
       h("h2", {}, "Exemplos"),

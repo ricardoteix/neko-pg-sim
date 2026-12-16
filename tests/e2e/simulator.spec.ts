@@ -264,7 +264,7 @@ test("recria o banco quando o navegador o apagou", async ({ page }) => {
   await run(page, "SELECT 'guardado'");
   await page.waitForTimeout(500);
   // Sai da página para soltar o banco e o apaga, como faria uma limpeza do navegador
-  await page.goto("/icon.png");
+  await page.goto("/apple-touch-icon.png");
   await page.evaluate(async () => {
     for (const { name } of await indexedDB.databases()) {
       await new Promise((done) => (indexedDB.deleteDatabase(name!).onsuccess = done));
@@ -339,7 +339,7 @@ test("sem problemas de acessibilidade detectáveis", async ({ page }) => {
   await check();
   await page.getByRole("menuitem", { name: /^Sobre/ }).click();
   await check();
-  await dialog(page).getByRole("button", { name: "Fechar" }).click();
+  await dialog(page).getByRole("button", { name: "Fechar", exact: true }).click();
   await run(page, "SELECT tipo, COUNT(*) FROM telefone GROUP BY tipo; SELECT nome FROM pessoa");
   for (const button of await result(page).getByRole("button", { name: "Gráfico" }).all()) await button.click();
   await check();
@@ -503,12 +503,42 @@ test("Sobre mostra versão e licença", async ({ page }) => {
   const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
   await openExample(page);
   await choose(page, /^Sobre/);
-  await expect(dialog(page)).toContainText(`Versão ${version}`);
+  await expect(dialog(page).locator(".about-version")).toHaveText(new RegExp(`^Versão ${version} · PostgreSQL \\d+$`));
+  await expect(dialog(page).getByRole("region", { name: "Destaques" }).getByRole("listitem")).toHaveCount(4);
+  await expect(dialog(page)).toContainText("Nada é enviado a servidores");
   await expect(dialog(page)).toContainText("O uso comercial não é permitido");
+  await expect(dialog(page).getByRole("link", { name: /PolyForm Noncommercial/ })).toHaveAttribute("target", "_blank");
   const response = await page.request.get("/licencas.txt");
   expect(await response.text()).toMatch(/pglite[\s\S]*Apache License[\s\S]*SIL OPEN FONT LICENSE/);
+  const { violations } = await new AxeBuilder({ page }).include("dialog").analyze();
+  expect(violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Menu principal" })).toBeFocused();
+
+  await choose(page, /^Sobre/);
+  await dialog(page).getByRole("button", { name: "Fechar janela Sobre" }).click();
+  await expect(dialog(page)).toBeHidden();
+  await choose(page, /^Sobre/);
+  await dialog(page).getByRole("button", { name: "Fechar", exact: true }).click();
+  await expect(dialog(page)).toBeHidden();
+});
+
+test("logo e ícones da nova identidade", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".start-logo")).toBeVisible();
+  for (const path of ["/favicon.ico", "/apple-touch-icon.png", "/logo-face.png", "/logo-circle.png"]) {
+    const response = await page.request.get(path);
+    expect(response.ok(), path).toBe(true);
+  }
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "./favicon.ico");
+  await page.setViewportSize({ width: 380, height: 800 });
+  await expect(page.locator(".start-logo")).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("button", { name: /Agenda/ }).click();
+  await ready(page);
+  const logo = page.getByRole("banner").locator("img.brand-logo");
+  await expect(logo).toHaveAttribute("src", "./logo-face.png");
+  expect(await logo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 });
 
 test("cria banco do zero, atualiza diagrama, exporta .nkm, recarrega e limpa", async ({ page }) => {

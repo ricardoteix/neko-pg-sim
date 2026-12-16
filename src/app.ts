@@ -103,7 +103,7 @@ export class App {
         "header",
         {},
         this.menu.root,
-        h("img", { src: "./icon.png", alt: "", width: 36, height: 36 }),
+        h("img", { src: "./logo-face.png", alt: "", width: 40, height: 40, class: "brand-logo" }),
         h("h1", { class: "brand" }, "Neko PG Sim"),
         this.title,
         h("div", { class: "actions" }, this.resetButton)
