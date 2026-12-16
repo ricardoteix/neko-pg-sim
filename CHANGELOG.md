@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 A new version is released when OpenSpec changes are archived (see "Versões" in the README).
 
+## [v1.0.0] - 2026-12-16
+
+### Features
+
+- allow creating an empty database from scratch (`add-empty-database`)
+- explain SELECT execution order step by step (`add-select-execution-steps`)
+- open multiple SQL scripts in tabs (`add-script-tabs`)
+- new logo, favicon and Neko Model-style About dialog (`refresh-brand-and-about`)
+- release a version when OpenSpec changes are archived (`add-automated-versioning`)
+
+### Bug Fixes
+
+- show >= and other operators as typed in the editor (`48790db`)
+
+### Other Changes
+
+- run only the statement under the cursor with Ctrl+Enter (`edc429e`)
+- name and rename an empty database (`a7c4a0b`)
+
 ## [v0.2.0] - 2026-12-13
 
 ### Features
