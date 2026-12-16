@@ -28,6 +28,8 @@
 
 * {
   box-sizing: border-box;
+  /* JetBrains Mono junta >=, <>, != etc. em um só símbolo (≥, ≠); mostrar os caracteres reais que o aluno digita. */
+  font-variant-ligatures: none;
 }
 [hidden] {
   display: none !important;
