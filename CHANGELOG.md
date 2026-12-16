@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 A new version is released when OpenSpec changes are archived (see "Versões" in the README).
 
+## [v1.1.0] - 2026-12-16
+
+### Features
+
+- rename the NExT examples to Neko (`rename-examples-to-neko`)
+
 ## [v1.0.0] - 2026-12-16
 
 ### Features
