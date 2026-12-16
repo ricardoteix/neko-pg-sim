@@ -40,6 +40,54 @@ export function withCode(text: string): (Node | string)[] {
 }
 
 /** Pergunta em uma janela do próprio site. Devolve true se a pessoa confirmar. */
+/** Pede um texto curto, como o nome do banco. Devolve null se o aluno cancelar. */
+export function textDialog(options: {
+  title: string;
+  text?: string;
+  label: string;
+  value?: string;
+  placeholder?: string;
+  maxLength?: number;
+  action: string;
+}): Promise<string | null> {
+  return new Promise((resolve) => {
+    const input = h("input", {
+      type: "text",
+      id: "text-dialog-input",
+      value: options.value ?? "",
+      placeholder: options.placeholder ?? "",
+      maxlength: options.maxLength ?? 60,
+      autocomplete: "off",
+      spellcheck: "false"
+    });
+    const dialog = h(
+      "dialog",
+      { class: "confirm", "aria-labelledby": "text-dialog-title" },
+      h(
+        "form",
+        { method: "dialog" },
+        h("h2", { id: "text-dialog-title" }, options.title),
+        ...(options.text ? [h("p", {}, options.text)] : []),
+        h("label", { for: "text-dialog-input" }, options.label),
+        input,
+        h(
+          "div",
+          { class: "actions" },
+          h("button", { type: "button", click: () => dialog.close() }, "Cancelar"),
+          h("button", { type: "submit", class: "primary", value: "ok" }, options.action)
+        )
+      )
+    );
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "ok" ? input.value : null);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+    input.select();
+  });
+}
+
 export function confirmDialog(title: string, text: string, action: string): Promise<boolean> {
   return new Promise((resolve) => {
     const dialog = h(

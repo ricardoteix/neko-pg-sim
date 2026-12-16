@@ -29,6 +29,27 @@ export interface Session {
   /** Começo de `initialSql` que cria as tabelas. Falta em trabalhos salvos antes da versão 0.2. */
   ddl?: string;
   exampleId: string | null;
+  /** Nome dado pelo aluno ao banco criado do zero. Nos modelos, o nome vem do próprio modelo. */
+  title?: string;
+}
+
+export const EMPTY_DB_TITLE = "Banco vazio";
+export const MAX_DB_TITLE = 60;
+
+/**
+ * Limpa o nome digitado para o banco; vazio vira o nome padrão.
+ * O Neko Model escapa `"` e `\` no título ao exportar, mas não desfaz o escape ao ler o `.nkm`;
+ * por isso `"` vira `'` e `\` sai, e o nome volta igual quando o modelo baixado é reaberto.
+ */
+export function cleanDbTitle(raw: unknown): string {
+  const cleaned = (typeof raw === "string" ? raw : "")
+    .replace(/"/g, "'")
+    .replace(/\\/g, "")
+    .replace(/[\u0000-\u001f\s]+/g, " ")
+    .trim()
+    .slice(0, MAX_DB_TITLE)
+    .trim();
+  return cleaned || EMPTY_DB_TITLE;
 }
 
 /** Confere se o navegador permite guardar dados. */

@@ -579,6 +579,43 @@ test("cria banco do zero, atualiza diagrama, exporta .nkm, recarrega e limpa", a
   await expect(page.getByRole("banner")).toContainText("Banco vazio");
 });
 
+test("dá nome ao banco vazio, renomeia e guarda o nome", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Nome do banco (opcional)").fill("Loja da Ana");
+  await page.getByRole("button", { name: /Começar com um banco vazio/ }).click();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Loja da Ana");
+  await expect(page).toHaveTitle(/^Loja da Ana · /);
+
+  await run(page, "CREATE TABLE produto (id SERIAL PRIMARY KEY, nome TEXT NOT NULL);");
+  const exported = await downloadFrom(page, /^Baixar modelo/);
+  expect(exported.name).toBe("loja-da-ana.nkm");
+  expect(exported.text).toContain("Loja da Ana");
+
+  await choose(page, /^Renomear banco/);
+  await dialog(page).getByLabel("Nome do banco").fill("Loja da Bia");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("banner")).toContainText("Loja da Bia");
+
+  await page.waitForTimeout(500);
+  await page.reload();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Loja da Bia");
+
+  await choose(page, /^Novo banco vazio/);
+  await dialog(page).getByLabel("Nome do banco (opcional)").fill("Escola");
+  await dialog(page).getByRole("button", { name: "Criar banco vazio" }).click();
+  await ready(page);
+  await expect(page.getByRole("banner")).toContainText("Escola");
+
+  await choose(page, /^Abrir exemplo/);
+  await page.getByRole("button", { name: /Agenda/ }).click();
+  await dialog(page).getByRole("button", { name: "Trocar modelo" }).click();
+  await ready(page);
+  await page.getByRole("button", { name: "Menu principal" }).click();
+  await expect(page.getByRole("menuitem", { name: /^Renomear banco/ })).toContainText("O nome vem do modelo");
+});
+
 test("explica o SELECT passo a passo nas 7 etapas, com prévia, seleção e erro de apelido", async ({ page }) => {
   await openExample(page, "Marketplace");
   const stepButton = page.getByRole("button", { name: "Passo a passo" });

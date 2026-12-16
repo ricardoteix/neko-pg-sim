@@ -23,13 +23,16 @@ import {
   saveScripts,
   saveSession,
   scriptsByteLength,
-  type ScriptItem
+  type ScriptItem,
+  cleanDbTitle,
+  EMPTY_DB_TITLE,
+  MAX_DB_TITLE
 } from "./store/session";
 import { combineScriptsFile, fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
 import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
 import { showAbout, showLink } from "./ui/about";
 import { renderBrief } from "./ui/brief-panel";
-import { confirmDialog, h, plural } from "./ui/dom";
+import { confirmDialog, h, plural, textDialog } from "./ui/dom";
 import { Editor, type RunScope } from "./ui/editor";
 import { dataGrid } from "./ui/grid";
 import { Menu, type MenuSection } from "./ui/menu";
@@ -42,7 +45,6 @@ import { Tabs } from "./ui/tabs";
 
 /** Acima disto, alguns aplicativos de mensagem cortam o link. */
 const LONG_LINK = 2000;
-const EMPTY_DB_TITLE = "Banco vazio";
 
 const sameText = (a: string, b: string) => a.replace(/\r/g, "").trim() === b.replace(/\r/g, "").trim();
 
@@ -253,13 +255,29 @@ export class App {
           return this.start.show(false, error);
         }
       }
-      const toEmpty = dsl === null;
-      const replace = await confirmDialog(
-        toEmpty ? "Começar um banco vazio?" : "Trocar de modelo?",
-        "O banco atual e os scripts abertos serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
-        toEmpty ? "Criar banco vazio" : "Trocar modelo"
-      );
-      if (!replace) return;
+      if (dsl !== null) {
+        const replace = await confirmDialog(
+          "Trocar de modelo?",
+          "O banco atual e os scripts abertos serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
+          "Trocar modelo"
+        );
+        if (!replace) return;
+      }
+    }
+    if (source.dsl === null && (this.workspace || source.title === undefined)) {
+      const title = await textDialog({
+        title: "Começar um banco vazio?",
+        text: this.workspace
+          ? "O banco atual e os scripts abertos serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu."
+          : undefined,
+        label: "Nome do banco (opcional)",
+        value: source.title?.trim() ?? "",
+        placeholder: EMPTY_DB_TITLE,
+        maxLength: MAX_DB_TITLE,
+        action: "Criar banco vazio"
+      });
+      if (title === null) return;
+      source = { ...source, title };
     }
     try {
       const { workspace, notices } = await this.working("Criando o banco…", () => Workspace.create(source, this.persist));
@@ -297,11 +315,9 @@ export class App {
 
   private showWorkspace(): void {
     const { model, session, engine } = this.workspace!;
-    const title = model?.title ?? EMPTY_DB_TITLE;
     // Pelo título, o enunciado continua à vista quando o aluno altera o exemplo no Neko Model
     const example = model ? EXAMPLES.find((e) => e.id === session.exampleId || e.brief.title === model.title) : undefined;
-    this.title.textContent = title;
-    document.title = `${title} · Neko PG Sim`;
+    this.showTitle();
     this.resetButton.textContent = model ? "Restaurar dados" : "Limpar banco";
     this.brief.hidden = !example;
     this.brief.replaceChildren(...(example ? renderBrief(example.brief) : []));
@@ -320,7 +336,7 @@ export class App {
 
   private showWithoutDatabase(): void {
     const fromScratch = !this.workspace!.model;
-    this.title.textContent = this.workspace!.model?.title ?? EMPTY_DB_TITLE;
+    this.showTitle();
     this.resetButton.textContent = fromScratch ? "Limpar banco" : "Restaurar dados";
     this.showDiagram();
     this.setResultContent(
@@ -348,7 +364,7 @@ export class App {
       return;
     }
 
-    const ast = model ? model.ast : schemaToLogicalAst(engine!.schema, EMPTY_DB_TITLE);
+    const ast = model ? model.ast : schemaToLogicalAst(engine!.schema, this.dbTitle());
     const dsl = model ? session.dsl! : stringifyLogicalAST(ast);
     const note = model
       ? "Este é o modelo importado. Mudanças feitas por SQL não aparecem aqui."
@@ -713,13 +729,47 @@ export class App {
     if (result.count === 0) this.data.append(h("p", { class: "muted" }, "Esta tabela está vazia."));
   }
 
+  // ---------- Nome do banco ----------
+
+  /** O nome do banco aberto: o título do modelo ou o nome dado ao banco vazio. */
+  private dbTitle(): string {
+    const workspace = this.workspace;
+    if (!workspace) return EMPTY_DB_TITLE;
+    return workspace.model?.title ?? cleanDbTitle(workspace.session.title);
+  }
+
+  private showTitle(): void {
+    const title = this.dbTitle();
+    this.title.textContent = title;
+    document.title = `${title} · Neko PG Sim`;
+  }
+
+  private async renameDb(): Promise<void> {
+    const workspace = this.workspace;
+    if (!workspace || workspace.model) return;
+    const current = cleanDbTitle(workspace.session.title);
+    const raw = await textDialog({
+      title: "Renomear banco",
+      label: "Nome do banco",
+      value: current === EMPTY_DB_TITLE ? "" : current,
+      placeholder: EMPTY_DB_TITLE,
+      maxLength: MAX_DB_TITLE,
+      action: "Renomear"
+    });
+    if (raw === null || this.workspace !== workspace) return;
+    workspace.session = { ...workspace.session, title: cleanDbTitle(raw) };
+    if (workspace.session.db) saveSession(workspace.session);
+    this.showTitle();
+    this.showDiagram();
+  }
+
   // ---------- Menu ----------
 
   private activeDsl(): string | null {
     if (!this.workspace) return null;
     if (this.workspace.session.dsl !== null) return this.workspace.session.dsl;
     const schema = this.workspace.engine?.schema;
-    return schema?.tables.some((t) => t.kind === "table") ? schemaToDsl(schema, EMPTY_DB_TITLE) : null;
+    return schema?.tables.some((t) => t.kind === "table") ? schemaToDsl(schema, this.dbTitle()) : null;
   }
 
   private menuSections(): MenuSection[] {
@@ -737,7 +787,7 @@ export class App {
         : null;
     const noInitial = !session ? "Abra um modelo primeiro." : !model ? "Este banco começou vazio." : null;
     const parts = session && model ? splitInitialSql(session, model.ddl) : null;
-    const title = model?.title ?? EMPTY_DB_TITLE;
+    const title = this.dbTitle();
     const name = fileName(title);
     const noParts = noInitial ?? (parts ? null : "Neste trabalho, só o arquivo único está disponível.");
     const initial = (kind: InitialSql, suffix: string, sql = "") => () =>
@@ -758,6 +808,16 @@ export class App {
             label: "Novo banco vazio",
             action: () => void this.import({ dsl: null, example: null }),
             unavailable: this.busy && "Espere a execução terminar."
+          },
+          {
+            icon: "✏️",
+            label: "Renomear banco",
+            action: () => void this.renameDb(),
+            unavailable: !session
+              ? "Abra um modelo primeiro."
+              : model
+                ? "O nome vem do modelo. Para mudar, altere o título no Neko Model."
+                : null
           },
           { icon: "💾", label: "Baixar modelo (.nkm)", action: () => this.download(`${name}.nkm`, dsl!), unavailable: noDsl },
           { icon: "🔗", label: "Copiar link do modelo", action: () => void this.copyLink(), unavailable: noDsl },

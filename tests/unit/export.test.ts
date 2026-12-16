@@ -3,7 +3,7 @@ import { buildModel } from "../../src/model/build";
 import { readModelLink, simulatorLink } from "../../src/model/link";
 import { generateSeed } from "../../src/seed/generate";
 import { combineScriptsFile, fileName, hasRows, initialSqlFile, splitInitialSql } from "../../src/store/export";
-import { loadScripts, nextScriptName, normalizeScriptName, saveScripts, type Session } from "../../src/store/session";
+import { cleanDbTitle, loadScripts, nextScriptName, normalizeScriptName, saveScripts, type Session } from "../../src/store/session";
 import { POSTGRES_VERSION } from "../../src/ui/about";
 import { database, EXAMPLES, readExample } from "./helpers";
 
@@ -152,5 +152,17 @@ describe("abas de script: nomes, migração e exportação", () => {
     const result = await contents(combined);
     expect(Object.keys(result.rows)).toEqual(["t"]);
     expect(result.rows.t).toHaveLength(1);
+  });
+});
+
+describe("cleanDbTitle", () => {
+  it("junta espaços, tira quebras de linha e limita o tamanho", () => {
+    expect(cleanDbTitle("  Minha   loja\n de\tteste ")).toBe("Minha loja de teste");
+    expect(cleanDbTitle("x".repeat(80))).toHaveLength(60);
+  });
+  it("vazio, ausente ou inválido vira o nome padrão", () => {
+    expect(cleanDbTitle("   ")).toBe("Banco vazio");
+    expect(cleanDbTitle(undefined)).toBe("Banco vazio");
+    expect(cleanDbTitle(42)).toBe("Banco vazio");
   });
 });

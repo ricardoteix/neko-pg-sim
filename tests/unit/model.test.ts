@@ -4,6 +4,7 @@ import { buildModel, explainCreationError, MAX_DSL_BYTES, renderDiagram } from "
 import { schemaToDsl, schemaToLogicalAst } from "../../src/model/from-schema";
 import { nekoModelLink, readModelLink } from "../../src/model/link";
 import { closest } from "../../src/model/names";
+import { cleanDbTitle } from "../../src/store/session";
 import { database, readExample } from "./helpers";
 
 describe("buildModel", () => {
@@ -146,6 +147,9 @@ describe("schemaToLogicalAst", () => {
 
       const dsl = schemaToDsl(schema);
       const rebuilt = buildModel(dsl);
+      const named = cleanDbTitle('Loja "da Ana" \\ 2026 – çã');
+      expect(named).toBe("Loja 'da Ana' 2026 – çã");
+      expect(buildModel(schemaToDsl(schema, named)).title).toBe(named);
       const second = await database(rebuilt.ddl);
       try {
         expect(second.schema.tables.map((t) => [t.name, t.kind])).toEqual(schema.tables.map((t) => [t.name, t.kind]));

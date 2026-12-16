@@ -3,12 +3,12 @@ import { Engine } from "../engine/client";
 import { buildModel, explainCreationError, ModelError, type BuiltModel } from "../model/build";
 import type { Example } from "../model/examples";
 import { generateSeed, refreshViews } from "../seed/generate";
-import { dataDirOf, dbExists, deleteDb, newDbName, saveSession, type Session } from "./session";
+import { cleanDbTitle, dataDirOf, dbExists, deleteDb, newDbName, saveSession, type Session } from "./session";
 
 export type Source =
   | { dsl: string; example: Example }
   | { dsl: string; example: null; fill: boolean }
-  | { dsl: null; example: null };
+  | { dsl: null; example: null; title?: string };
 
 /** O banco salvo sumiu ou não abre. O modelo e o texto do editor continuam disponíveis. */
 export class LostDatabaseError extends Error {}
@@ -25,7 +25,7 @@ export class Workspace {
   static async create(source: Source, persist: boolean): Promise<{ workspace: Workspace; notices: string[] }> {
     if (source.dsl === null) {
       const { engine, db } = await newDatabase(persist);
-      const session: Session = { db, dsl: null, initialSql: "", ddl: "", exampleId: null };
+      const session: Session = { db, dsl: null, initialSql: "", ddl: "", exampleId: null, title: cleanDbTitle(source.title) };
       return { workspace: new Workspace(session, null, engine), notices: [] };
     }
     const model = buildModel(source.dsl);

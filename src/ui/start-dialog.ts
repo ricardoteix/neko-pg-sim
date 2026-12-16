@@ -1,5 +1,6 @@
 import { MAX_DSL_BYTES, ModelError } from "../model/build";
 import { EXAMPLES } from "../model/examples";
+import { EMPTY_DB_TITLE, MAX_DB_TITLE } from "../store/session";
 import type { Source } from "../store/workspace";
 import { h } from "./dom";
 
@@ -13,6 +14,17 @@ export class StartDialog {
     placeholder: "modeloLogico\ntabela Cliente {\n  id: int [pk, not null]\n  nome: varchar(100) [not null]\n}"
   });
   private file = h("input", { type: "file", id: "file", accept: ".nkm,.txt,text/plain", change: () => void this.readFile() });
+  private emptyName = h("input", {
+    type: "text",
+    id: "empty-name",
+    placeholder: EMPTY_DB_TITLE,
+    maxlength: MAX_DB_TITLE,
+    autocomplete: "off",
+    spellcheck: "false",
+    keydown: (event: Event) => {
+      if ((event as KeyboardEvent).key === "Enter") this.choose({ dsl: null, example: null, title: this.emptyName.value });
+    }
+  });
   private fill = h("input", { type: "radio", name: "fill", value: "yes", checked: true });
   private close = h("button", { type: "button", click: () => this.dialog.close() }, "Voltar ao meu trabalho");
   private dialog: HTMLDialogElement;
@@ -49,10 +61,20 @@ export class StartDialog {
       ),
       h("h2", {}, "Do zero"),
       h(
-        "button",
-        { type: "button", class: "scratch", click: () => this.choose({ dsl: null, example: null }) },
-        h("strong", {}, "Começar com um banco vazio"),
-        h("span", {}, "Crie suas próprias tabelas e views escrevendo CREATE TABLE em SQL.")
+        "div",
+        { class: "scratch-box" },
+        h("label", { for: "empty-name" }, "Nome do banco (opcional)"),
+        this.emptyName,
+        h(
+          "button",
+          {
+            type: "button",
+            class: "scratch",
+            click: () => this.choose({ dsl: null, example: null, title: this.emptyName.value })
+          },
+          h("strong", {}, "Começar com um banco vazio"),
+          h("span", {}, "Crie suas próprias tabelas e views escrevendo CREATE TABLE em SQL.")
+        )
       ),
       h("h2", {}, "Seu modelo"),
       h("label", { for: "file" }, "Arquivo .nkm"),

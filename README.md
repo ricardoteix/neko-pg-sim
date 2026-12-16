@@ -3,7 +3,7 @@
 Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko Model](https://github.com/ricardoteix/neko-model), cria as tabelas, preenche com dados e executa SQL em um PostgreSQL de verdade, sem instalar nada.
 
 - **Três exemplos de aula** (Agenda, Marketplace e Logística), com minimundo, perguntas e dados.
-- **Banco vazio do zero**, para escrever seus próprios `CREATE TABLE` e `CREATE VIEW` e ver o diagrama lógico ganhar forma a cada comando.
+- **Banco vazio do zero**, com o nome que você escolher, para escrever seus próprios `CREATE TABLE` e `CREATE VIEW` e ver o diagrama lógico ganhar forma a cada comando.
 - **Vários scripts `.sql` abertos**, como no DBeaver ou pgAdmin: crie abas, carregue arquivos `.sql` do computador, renomeie e alterne entre elas mantendo o resultado de cada aba.
 - **Modelos do Neko Model**, lógicos ou conceituais, por arquivo `.nkm`, texto colado ou link.
 - **Dados fictícios** iguais para toda a turma: o mesmo modelo sempre gera as mesmas linhas.
@@ -21,7 +21,8 @@ O botão ☰ reúne o que não faz parte de cada consulta:
 | Ação | O que faz |
 |---|---|
 | Abrir exemplo ou modelo | troca o modelo, depois de confirmar |
-| Novo banco vazio | cria um banco PostgreSQL sem tabelas, depois de confirmar |
+| Novo banco vazio | cria um banco PostgreSQL sem tabelas, com o nome escolhido, depois de confirmar |
+| Renomear banco | muda o nome do banco criado do zero (nos modelos, o nome vem do próprio modelo) |
 | Baixar modelo (.nkm) | o código do modelo aberto (ou gerado das tabelas criadas do zero) |
 | Copiar link do modelo | um endereço que abre o mesmo modelo no simulador |
 | Abrir no Neko Model | mostra o modelo no Neko Model, em outra aba |
