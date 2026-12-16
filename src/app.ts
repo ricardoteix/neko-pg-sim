@@ -10,8 +10,22 @@ import { nekoModelLink, readModelLink, simulatorLink } from "./model/link";
 import { stringifyLogicalAST } from "./model/neko";
 import { findWholeTableWrites, hasCommit, splitStatements } from "./sql/tokenizer";
 import { buildSelectExecutionSteps, type SelectStepsOutcome } from "./sql/select-steps";
-import { canPersist, deleteOrphans, loadEditor, loadSession, lockTab, saveEditor, saveSession } from "./store/session";
-import { fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
+import {
+  canPersist,
+  deleteOrphans,
+  loadScripts,
+  loadSession,
+  lockTab,
+  MAX_SCRIPTS,
+  MAX_SCRIPTS_BYTES,
+  nextScriptName,
+  normalizeScriptName,
+  saveScripts,
+  saveSession,
+  scriptsByteLength,
+  type ScriptItem
+} from "./store/session";
+import { combineScriptsFile, fileName, hasRows, initialSqlFile, splitInitialSql, type InitialSql } from "./store/export";
 import { LostDatabaseError, Workspace, type Source } from "./store/workspace";
 import { showAbout, showLink } from "./ui/about";
 import { renderBrief } from "./ui/brief-panel";
@@ -22,6 +36,7 @@ import { Menu, type MenuSection } from "./ui/menu";
 import { message, renderOutcome } from "./ui/results";
 import { renderSelectSteps } from "./ui/select-steps-view";
 import { SchemaPanel } from "./ui/schema-panel";
+import { ScriptTabs } from "./ui/script-tabs";
 import { StartDialog } from "./ui/start-dialog";
 import { Tabs } from "./ui/tabs";
 
@@ -60,12 +75,23 @@ export class App {
 
   private start = new StartDialog((source) => void this.import(source));
   private schemaPanel = new SchemaPanel(this.schemaRoot, (table) => void this.showData(table));
+  private scriptTabs = new ScriptTabs({
+    onSelect: (id) => this.selectScript(id),
+    onAdd: () => this.addScript(),
+    onRename: (id, name) => this.renameScript(id, name),
+    onClose: (id) => void this.closeScript(id),
+    onOpenFiles: (files) => void this.openSqlFiles(files)
+  });
   private tabs = new Tabs([
     { id: "result", label: "Resultado", panel: this.results },
     { id: "data", label: "Dados da tabela", panel: this.data, onShow: () => void this.refreshData() },
     { id: "diagram", label: "Diagrama", panel: this.diagram }
   ]);
   private editor: Editor;
+  private scripts: ScriptItem[] = [{ id: "s1", name: "script-1.sql", text: "" }];
+  private activeScriptId = "s1";
+  private nextScriptNum = 2;
+  private resultViews = new Map<string, HTMLElement>();
   private saveTimer = 0;
 
   constructor(root: HTMLElement) {
@@ -88,6 +114,7 @@ export class App {
         h(
           "section",
           { class: "work", "aria-label": "Editor e resultados" },
+          this.scriptTabs.root,
           this.editorHost,
           h(
             "div",
@@ -110,11 +137,13 @@ export class App {
     this.editor = new Editor(
       this.editorHost,
       () => void this.run(),
-      () => {
-        clearTimeout(this.saveTimer);
-        this.saveTimer = window.setTimeout(() => this.saveText(), 300);
+      (id, text) => {
+        const item = this.scripts.find((s) => s.id === id);
+        if (item) item.text = text;
+        this.scheduleSave();
       }
     );
+    this.scriptTabs.render(this.scripts, this.activeScriptId, false);
     window.addEventListener("pagehide", () => this.saveText());
     window.addEventListener("hashchange", () => void this.openLink());
     this.setBusy(false);
@@ -153,7 +182,11 @@ export class App {
   }
 
   private async restore(session: NonNullable<ReturnType<typeof loadSession>>): Promise<void> {
-    this.editor.text = loadEditor();
+    const saved = loadScripts();
+    this.scripts = saved.items;
+    this.activeScriptId = saved.activeId;
+    this.editor.resetTabs(this.scripts, this.activeScriptId);
+    this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
     try {
       await this.working("Abrindo seu trabalho…", async () => {
         const workspace = Workspace.restore(session);
@@ -223,7 +256,7 @@ export class App {
       const toEmpty = dsl === null;
       const replace = await confirmDialog(
         toEmpty ? "Começar um banco vazio?" : "Trocar de modelo?",
-        "O banco atual e o texto do editor serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
+        "O banco atual e os scripts abertos serão substituídos. Se quiser guardar o seu SQL, baixe-o antes pelo menu.",
         toEmpty ? "Criar banco vazio" : "Trocar modelo"
       );
       if (!replace) return;
@@ -238,14 +271,20 @@ export class App {
       }
       void previous?.dispose();
 
-      if (source.dsl === null) {
-        this.editor.text = "-- Banco vazio. Crie suas tabelas com CREATE TABLE e clique em Executar.\n";
-      } else {
-        const first = workspace.engine!.schema.tables.find((t) => t.kind === "table");
-        this.editor.text = `-- Escreva seu SQL aqui e clique em Executar\n${
-          source.example?.firstQuery ?? (first ? `SELECT * FROM ${first.ident};` : "")
-        }\n`;
-      }
+      const starterSql =
+        source.dsl === null
+          ? "-- Banco vazio. Crie suas tabelas com CREATE TABLE e clique em Executar.\n"
+          : (() => {
+              const first = workspace.engine!.schema.tables.find((t) => t.kind === "table");
+              return `-- Escreva seu SQL aqui e clique em Executar\n${
+                source.example?.firstQuery ?? (first ? `SELECT * FROM ${first.ident};` : "")
+              }\n`;
+            })();
+      this.scripts = [{ id: "s1", name: "script-1.sql", text: starterSql }];
+      this.activeScriptId = "s1";
+      this.nextScriptNum = 2;
+      this.editor.resetTabs(this.scripts, this.activeScriptId);
+      this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
       this.saveText();
       this.start.hide();
       notices.forEach((text) => this.notify(text));
@@ -268,7 +307,8 @@ export class App {
     this.brief.replaceChildren(...(example ? renderBrief(example.brief) : []));
     this.dataTable = null;
     this.setTx("I");
-    this.results.replaceChildren(h("p", { class: "empty" }, "Execute um comando para ver o resultado aqui."));
+    this.resultViews.clear();
+    this.results.replaceChildren(this.resultViewOf(this.activeScriptId));
     this.data.replaceChildren(h("p", { class: "empty" }, "Escolha “Ver dados” em uma tabela da lista."));
     this.tabs.select("result");
     this.showDiagram();
@@ -283,13 +323,14 @@ export class App {
     this.title.textContent = this.workspace!.model?.title ?? EMPTY_DB_TITLE;
     this.resetButton.textContent = fromScratch ? "Limpar banco" : "Restaurar dados";
     this.showDiagram();
-    this.results.replaceChildren(
+    this.setResultContent(
+      this.activeScriptId,
       message(
         "info",
         "Sem banco de dados",
         fromScratch
-          ? "Seu SQL continua no editor. Use “Limpar banco” para criar um banco vazio ou, no menu, “Abrir exemplo ou modelo” para trocar."
-          : "Seu SQL continua no editor. Use “Restaurar dados” para recriar o banco ou, no menu, “Abrir exemplo ou modelo” para trocar."
+          ? "Seus scripts continuam no editor. Use “Limpar banco” para criar um banco vazio ou, no menu, “Abrir exemplo ou modelo” para trocar."
+          : "Seus scripts continuam no editor. Use “Restaurar dados” para recriar o banco ou, no menu, “Abrir exemplo ou modelo” para trocar."
       )
     );
     this.setBusy(false);
@@ -337,15 +378,16 @@ export class App {
     const ok = await confirmDialog(
       fromScratch ? "Limpar o banco?" : "Restaurar os dados?",
       fromScratch
-        ? "Todas as tabelas, views e dados criados serão apagados, voltando ao banco vazio. O texto do editor não muda."
-        : "As tabelas e os dados voltam ao estado inicial. O texto do editor não muda.",
+        ? "Todas as tabelas, views e dados criados serão apagados, voltando ao banco vazio. Os scripts abertos não mudam."
+        : "As tabelas e os dados voltam ao estado inicial. Os scripts abertos não mudam.",
       fromScratch ? "Limpar banco" : "Restaurar dados"
     );
     if (!ok) return;
     try {
       await this.working(fromScratch ? "Limpando o banco…" : "Restaurando os dados…", () => this.workspace!.reset(this.persist));
       this.showWorkspace();
-      this.results.replaceChildren(
+      this.setResultContent(
+        this.activeScriptId,
         fromScratch
           ? message("success", "Banco limpo", "Todas as tabelas e dados foram apagados.")
           : message("success", "Dados restaurados", "O banco voltou ao estado inicial.")
@@ -355,15 +397,164 @@ export class App {
     }
   }
 
+  // ---------- Abas de script ----------
+
+  private newScriptId(): string {
+    while (this.scripts.some((s) => s.id === `s${this.nextScriptNum}`)) this.nextScriptNum++;
+    return `s${this.nextScriptNum++}`;
+  }
+
+  private syncActiveText(): void {
+    const active = this.scripts.find((s) => s.id === this.activeScriptId);
+    if (active) active.text = this.editor.textOf(active.id);
+  }
+
+  private resultViewOf(id = this.activeScriptId): HTMLElement {
+    let view = this.resultViews.get(id);
+    if (!view) {
+      view = h("div", { class: "script-result" }, h("p", { class: "empty" }, "Execute um comando para ver o resultado aqui."));
+      this.resultViews.set(id, view);
+    }
+    return view;
+  }
+
+  private setResultContent(id: string, ...nodes: HTMLElement[]): void {
+    const view = this.resultViewOf(id);
+    view.replaceChildren(...nodes);
+    if (id === this.activeScriptId) {
+      if (this.results.firstChild !== view) this.results.replaceChildren(view);
+      this.results.scrollTop = 0;
+    }
+  }
+
+  private selectScript(id: string): void {
+    if (id === this.activeScriptId || !this.scripts.some((s) => s.id === id)) return;
+    this.syncActiveText();
+    this.activeScriptId = id;
+    const target = this.scripts.find((s) => s.id === id)!;
+    this.editor.activateTab(id, target.text);
+    this.results.replaceChildren(this.resultViewOf(id));
+    this.results.scrollTop = 0;
+    this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
+    this.scheduleSave();
+    this.editor.focus();
+  }
+
+  private addScript(): void {
+    if (this.busy || this.scripts.length >= MAX_SCRIPTS) return;
+    this.syncActiveText();
+    const id = this.newScriptId();
+    const name = nextScriptName(this.scripts.map((s) => s.name));
+    this.scripts.push({ id, name, text: "" });
+    this.activeScriptId = id;
+    this.editor.activateTab(id, "");
+    this.results.replaceChildren(this.resultViewOf(id));
+    this.results.scrollTop = 0;
+    this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
+    this.saveText();
+    this.editor.focus();
+  }
+
+  private renameScript(id: string, rawName: string): void {
+    const target = this.scripts.find((s) => s.id === id);
+    if (!target) return;
+    const others = this.scripts.filter((s) => s.id !== id).map((s) => s.name);
+    target.name = normalizeScriptName(rawName, others, target.name);
+    this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
+    this.saveText();
+    this.menu.refresh();
+  }
+
+  private async closeScript(id: string): Promise<void> {
+    if (this.busy || this.scripts.length <= 1) return;
+    this.syncActiveText();
+    const index = this.scripts.findIndex((s) => s.id === id);
+    if (index < 0) return;
+    const target = this.scripts[index];
+    if (target.text.trim().length > 0) {
+      const ok = await confirmDialog(
+        `Fechar ${target.name}?`,
+        "O código escrito nesta aba será apagado. Se quiser guardá-lo, baixe o script pelo menu antes de fechar.",
+        "Fechar aba"
+      );
+      if (!ok) return;
+    }
+    this.scripts.splice(index, 1);
+    this.editor.removeTab(id);
+    this.resultViews.delete(id);
+    if (this.activeScriptId === id) {
+      const next = this.scripts[Math.min(index, this.scripts.length - 1)];
+      this.activeScriptId = next.id;
+      this.editor.activateTab(next.id, next.text);
+      this.results.replaceChildren(this.resultViewOf(next.id));
+      this.results.scrollTop = 0;
+    }
+    this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
+    this.saveText();
+    this.editor.focus();
+  }
+
+  private async openSqlFiles(files: File[]): Promise<void> {
+    if (this.busy) return;
+    this.syncActiveText();
+    const available = MAX_SCRIPTS - this.scripts.length;
+    if (available <= 0) {
+      this.notify(`O limite é de ${MAX_SCRIPTS} scripts abertos. Feche uma aba antes de abrir outro arquivo.`);
+      return;
+    }
+    let list = files;
+    if (files.length > available) {
+      this.notify(`Só cabem mais ${available} abas (limite de ${MAX_SCRIPTS} scripts). Os arquivos extras foram ignorados.`);
+      list = files.slice(0, available);
+    }
+
+    let totalBytes = scriptsByteLength(this.scripts);
+    const encoder = new TextEncoder();
+    let lastOpenedId: string | null = null;
+
+    for (const file of list) {
+      if (file.size > MAX_SCRIPTS_BYTES) {
+        this.notify(`O arquivo ${file.name} passa do limite de 256 KB e não foi aberto.`);
+        continue;
+      }
+      const text = await file.text();
+      const bytes = encoder.encode(text).length;
+      if (totalBytes + bytes > MAX_SCRIPTS_BYTES) {
+        this.notify(`Abrir ${file.name} faria os scripts passarem do limite total de 256 KB.`);
+        continue;
+      }
+      totalBytes += bytes;
+      const id = this.newScriptId();
+      const name = normalizeScriptName(file.name, this.scripts.map((s) => s.name), `script-${this.scripts.length + 1}`);
+      this.scripts.push({ id, name, text });
+      lastOpenedId = id;
+    }
+
+    if (lastOpenedId) {
+      const opened = this.scripts.find((s) => s.id === lastOpenedId)!;
+      this.activeScriptId = lastOpenedId;
+      this.editor.activateTab(lastOpenedId, opened.text);
+      this.results.replaceChildren(this.resultViewOf(lastOpenedId));
+      this.results.scrollTop = 0;
+      this.scriptTabs.render(this.scripts, this.activeScriptId, this.busy);
+      this.saveText();
+      this.editor.focus();
+    }
+  }
+
   // ---------- Execução ----------
 
   private async run(command?: string): Promise<void> {
     if (this.busy || !this.workspace?.engine) return;
+    const tabId = this.activeScriptId;
     const { sql, offset } = command ? { sql: command, offset: 0 } : this.editor.target;
-    this.editor.showError(null);
+    this.editor.showError(null, tabId);
     this.tabs.select("result");
     if (splitStatements(sql).length === 0) {
-      this.results.replaceChildren(message("info", "Não há comando para executar", "Escreva um comando SQL no editor, como SELECT * FROM e o nome de uma tabela."));
+      this.setResultContent(
+        tabId,
+        message("info", "Não há comando para executar", "Escreva um comando SQL no editor, como SELECT * FROM e o nome de uma tabela.")
+      );
       return;
     }
     for (const { operation, table } of findWholeTableWrites(sql)) {
@@ -380,10 +571,9 @@ export class App {
     if (!outcome) return;
     const { schema } = this.workspace.engine;
     const explanation = outcome.error ? explainError(outcome.error, { sql, schema }) : null;
-    this.results.replaceChildren(renderOutcome(outcome, explanation, consequence(outcome, sql)));
-    this.results.scrollTop = 0;
+    this.setResultContent(tabId, renderOutcome(outcome, explanation, consequence(outcome, sql)));
     if (explanation?.range && !command) {
-      this.editor.showError({ from: explanation.range.from + offset, to: explanation.range.to + offset });
+      this.editor.showError({ from: explanation.range.from + offset, to: explanation.range.to + offset }, tabId);
     }
     this.setTx(outcome.tx);
     this.schemaPanel.render(schema);
@@ -393,8 +583,9 @@ export class App {
 
   private async explainSelect(): Promise<void> {
     if (this.busy || !this.workspace?.engine) return;
+    const tabId = this.activeScriptId;
     const { sql, offset } = this.editor.target;
-    this.editor.showError(null);
+    this.editor.showError(null, tabId);
     this.tabs.select("result");
 
     let outcome: SelectStepsOutcome;
@@ -410,23 +601,20 @@ export class App {
 
     if (outcome.kind === "aborted") return;
     if (outcome.kind === "unsupported") {
-      this.results.replaceChildren(message("info", outcome.title, outcome.text));
-      this.results.scrollTop = 0;
+      this.setResultContent(tabId, message("info", outcome.title, outcome.text));
       return;
     }
     if (outcome.kind === "sql-error") {
       const { schema } = this.workspace.engine;
       const explanation = explainError(outcome.outcome.error!, { sql: outcome.sql, schema });
-      this.results.replaceChildren(renderOutcome(outcome.outcome, explanation, "Nada foi alterado."));
-      this.results.scrollTop = 0;
+      this.setResultContent(tabId, renderOutcome(outcome.outcome, explanation, "Nada foi alterado."));
       if (explanation.range) {
         const base = offset + outcome.statementStart;
-        this.editor.showError({ from: explanation.range.from + base, to: explanation.range.to + base });
+        this.editor.showError({ from: explanation.range.from + base, to: explanation.range.to + base }, tabId);
       }
       return;
     }
-    this.results.replaceChildren(renderSelectSteps(outcome.plan));
-    this.results.scrollTop = 0;
+    this.setResultContent(tabId, renderSelectSteps(outcome.plan));
   }
 
   /** Executa com tempo limite. Se for interrompido ou o banco cair, reabre e explica; nesse caso devolve null. */
@@ -458,13 +646,15 @@ export class App {
       ? "Como este navegador não guarda dados, o banco voltou ao estado inicial."
       : "As mudanças desse comando foram desfeitas. O que você já tinha gravado antes continua no banco.";
     if (error instanceof InterruptedError && error.reason === "user") {
-      this.results.replaceChildren(message("info", "Execução interrompida", kept));
+      this.setResultContent(this.activeScriptId, message("info", "Execução interrompida", kept));
     } else if (error instanceof InterruptedError) {
-      this.results.replaceChildren(
+      this.setResultContent(
+        this.activeScriptId,
         message("error", "O comando demorou mais de 10 segundos", "Ele pode não ter fim, como um WITH RECURSIVE sem condição de parada, ou combinar linhas demais por falta de uma condição no JOIN.", kept)
       );
     } else {
-      this.results.replaceChildren(
+      this.setResultContent(
+        this.activeScriptId,
         message("error", "O banco parou de responder", "Isso pode acontecer quando um comando usa memória demais.", kept)
       );
     }
@@ -533,7 +723,10 @@ export class App {
   }
 
   private menuSections(): MenuSection[] {
+    this.syncActiveText();
     const { session, model, engine } = this.workspace ?? {};
+    const activeScript = this.scripts.find((s) => s.id === this.activeScriptId) ?? this.scripts[0];
+    const hasAnySql = this.scripts.some((s) => s.text.trim().length > 0);
     const dsl = this.activeDsl();
     const noDsl = !session
       ? "Abra um modelo primeiro."
@@ -576,9 +769,18 @@ export class App {
         items: [
           {
             icon: "📝",
-            label: "Meu SQL (editor)",
-            action: () => this.download("meu-sql.sql", this.editor.text),
-            unavailable: !this.editor.text.trim() && "O editor está vazio."
+            label: `Meu SQL (${activeScript.name})`,
+            action: () => this.download(activeScript.name, activeScript.text),
+            unavailable: !activeScript.text.trim() && "Esta aba está vazia."
+          },
+          {
+            icon: "📚",
+            label: "Todos os scripts (.sql)",
+            action: () => this.download(`${name}-scripts.sql`, combineScriptsFile(title, this.scripts)),
+            unavailable:
+              this.scripts.length < 2
+                ? "Há apenas um script aberto."
+                : !hasAnySql && "Os scripts estão vazios."
           },
           { icon: "📦", label: "Criação + dados iniciais", action: initial("all", "", session?.initialSql), unavailable: noInitial },
           { icon: "🧱", label: "Só a criação das tabelas", action: initial("ddl", "-criacao", parts?.ddl), unavailable: noParts },
@@ -627,6 +829,7 @@ export class App {
     this.stepButton.disabled = !ready;
     this.resetButton.disabled = busy || !this.workspace;
     this.stopButton.hidden = !(busy && canStop);
+    this.scriptTabs.render(this.scripts, this.activeScriptId, busy);
     this.menu.refresh();
   }
 
@@ -654,14 +857,28 @@ export class App {
 
   private showFailure(error: unknown): void {
     this.setBusy(false);
-    this.results.replaceChildren(
-      message("error", "Algo deu errado", error instanceof Error ? error.message : String(error), "Recarregue a página para tentar de novo. Seu SQL continua no editor.")
+    this.setResultContent(
+      this.activeScriptId,
+      message("error", "Algo deu errado", error instanceof Error ? error.message : String(error), "Recarregue a página para tentar de novo. Seus scripts continuam no editor.")
     );
+  }
+
+  private scheduleSave(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.saveText(), 300);
   }
 
   private saveText(): void {
     clearTimeout(this.saveTimer);
-    if (this.persist && this.workspace) saveEditor(this.editor.text);
+    this.syncActiveText();
+    if (!this.persist || !this.workspace) return;
+    if (scriptsByteLength(this.scripts) > MAX_SCRIPTS_BYTES) {
+      this.notify("Os scripts passaram do limite de 256 KB. Reduza ou baixe alguns scripts para continuar salvando no navegador.");
+      return;
+    }
+    if (!saveScripts({ activeId: this.activeScriptId, items: this.scripts })) {
+      this.notify("O navegador está sem espaço. As últimas edições nos scripts podem não ser salvas.");
+    }
   }
 
   private download(name: string, text: string): void {

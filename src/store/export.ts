@@ -42,3 +42,14 @@ export function fileName(title: string): string {
     .replace(/^-|-$/g, "");
   return name || "modelo";
 }
+
+/** Reúne todos os scripts abertos em um único arquivo `.sql`, na ordem das abas. */
+export function combineScriptsFile(title: string, scripts: { name: string; text: string }[]): string {
+  const cleanTitle = title.replace(/\s+/g, " ").trim() || "Banco vazio";
+  const sections = scripts.map(({ name, text }) => {
+    const cleanName = name.replace(/\s+/g, " ").trim();
+    const body = text.trim();
+    return `-- ========================================\n-- Script: ${cleanName}\n-- ========================================\n\n${body || "-- (script vazio)"}\n`;
+  });
+  return `-- Trabalho: ${cleanTitle}\n-- Scripts reunidos na ordem das abas.\n\n${sections.join("\n")}`;
+}

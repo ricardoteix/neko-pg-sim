@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildModel } from "../../src/model/build";
 import { readModelLink, simulatorLink } from "../../src/model/link";
 import { generateSeed } from "../../src/seed/generate";
-import { fileName, hasRows, initialSqlFile, splitInitialSql } from "../../src/store/export";
-import type { Session } from "../../src/store/session";
+import { combineScriptsFile, fileName, hasRows, initialSqlFile, splitInitialSql } from "../../src/store/export";
+import { loadScripts, nextScriptName, normalizeScriptName, saveScripts, type Session } from "../../src/store/session";
 import { POSTGRES_VERSION } from "../../src/ui/about";
 import { database, EXAMPLES, readExample } from "./helpers";
 
@@ -97,4 +97,60 @@ it("a versão do PostgreSQL mostrada é a do PGlite", async () => {
   const { rows } = await pg.query<{ server_version: string }>("SHOW server_version");
   expect(rows[0].server_version.split(/[. ]/)[0]).toBe(POSTGRES_VERSION);
   await pg.close();
+});
+
+describe("abas de script: nomes, migração e exportação", () => {
+  it("normaliza nomes .sql sem colidir com abas existentes", () => {
+    expect(normalizeScriptName("01-criacao")).toBe("01-criacao.sql");
+    expect(normalizeScriptName("  aula/02?.SQL  ")).toBe("aula-02.sql");
+    expect(normalizeScriptName("", ["script-1.sql"], "script-1")).toBe("script-1-2.sql");
+    expect(normalizeScriptName("Consultas.sql", ["consultas.sql", "consultas-2.sql"])).toBe("Consultas-3.sql");
+    expect(nextScriptName(["01-ddl.sql", "script-2.sql"])).toBe("script-3.sql");
+  });
+
+  it("migra o editor único antigo para script-1.sql e grava as novas abas", () => {
+    const bag = new Map<string, string>([["neko-pg-sim:editor", "SELECT 42;"]]);
+    const fakeStorage = {
+      getItem: (k: string) => bag.get(k) ?? null,
+      setItem: (k: string, v: string) => void bag.set(k, v),
+      removeItem: (k: string) => void bag.delete(k)
+    };
+
+    const migrated = loadScripts(fakeStorage);
+    expect(migrated).toEqual({
+      activeId: "s1",
+      items: [{ id: "s1", name: "script-1.sql", text: "SELECT 42;" }]
+    });
+
+    expect(
+      saveScripts(
+        {
+          activeId: "s2",
+          items: [
+            { id: "s1", name: "01-tabelas.sql", text: "CREATE TABLE t (id INT);" },
+            { id: "s2", name: "02-dados", text: "INSERT INTO t VALUES (1);" }
+          ]
+        },
+        fakeStorage
+      )
+    ).toBe(true);
+    expect(bag.has("neko-pg-sim:editor")).toBe(false);
+    expect(loadScripts(fakeStorage)).toEqual({
+      activeId: "s2",
+      items: [
+        { id: "s1", name: "01-tabelas.sql", text: "CREATE TABLE t (id INT);" },
+        { id: "s2", name: "02-dados.sql", text: "INSERT INTO t VALUES (1);" }
+      ]
+    });
+  });
+
+  it("reúne vários scripts em um único arquivo executável sem deixar título escapar do comentário", async () => {
+    const combined = combineScriptsFile("Meu\n;DROP TABLE t;--", [
+      { name: "01-criacao.sql", text: "CREATE TABLE t (id INT PRIMARY KEY);" },
+      { name: "02-carga.sql", text: "INSERT INTO t VALUES (7);" }
+    ]);
+    const result = await contents(combined);
+    expect(Object.keys(result.rows)).toEqual(["t"]);
+    expect(result.rows.t).toHaveLength(1);
+  });
 });

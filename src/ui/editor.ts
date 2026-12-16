@@ -1,6 +1,5 @@
-import { PostgreSQL, sql } from "@codemirror/lang-sql";
 import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { Compartment, EditorSelection, Prec, StateEffect, StateField } from "@codemirror/state";
+import { Compartment, EditorSelection, EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { Decoration, EditorView, keymap, type DecorationSet } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { basicSetup } from "codemirror";
@@ -32,26 +31,49 @@ const colors = HighlightStyle.define([
   { tag: tags.typeName, color: "#6d28d9" }
 ]);
 
+interface TabStateEntry {
+  state: EditorState;
+  schema: SchemaInfo;
+}
+
 export class Editor {
   private language = new Compartment();
   private view: EditorView;
+  private schema: SchemaInfo = { tables: [] };
+  private currentId = "s1";
+  private states = new Map<string, TabStateEntry>();
 
-  constructor(parent: HTMLElement, onRun: () => void, onChange: (text: string) => void) {
-    this.view = new EditorView({
-      parent,
-      extensions: [
-        Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => (onRun(), true) }])),
-        basicSetup,
-        this.language.of(sql({ dialect: PostgreSQL })),
-        syntaxHighlighting(colors),
-        errorField,
-        EditorView.lineWrapping,
-        EditorView.contentAttributes.of({ "aria-label": "Editor de SQL" }),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) onChange(this.text);
-        })
-      ]
-    });
+  constructor(
+    parent: HTMLElement,
+    private onRun: () => void,
+    private onChange: (id: string, text: string) => void
+  ) {
+    const initial = this.createState("");
+    this.states.set(this.currentId, { state: initial, schema: this.schema });
+    this.view = new EditorView({ parent, state: initial });
+  }
+
+  private extensions(): Extension[] {
+    return [
+      Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => (this.onRun(), true) }])),
+      basicSetup,
+      this.language.of(sqlLanguage(this.schema)),
+      syntaxHighlighting(colors),
+      errorField,
+      EditorView.lineWrapping,
+      EditorView.contentAttributes.of({ "aria-label": "Editor de SQL" }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged) this.onChange(this.currentId, this.text);
+      })
+    ];
+  }
+
+  private createState(doc: string): EditorState {
+    return EditorState.create({ doc, extensions: this.extensions() });
+  }
+
+  get activeId(): string {
+    return this.currentId;
   }
 
   get text(): string {
@@ -62,6 +84,44 @@ export class Editor {
     this.view.dispatch({ changes: { from: 0, to: this.view.state.doc.length, insert: value } });
   }
 
+  textOf(id: string): string {
+    if (id === this.currentId) return this.text;
+    return this.states.get(id)?.state.doc.toString() ?? "";
+  }
+
+  /** Reinicia o conjunto de abas (ao restaurar sessão ou abrir outro modelo). */
+  resetTabs(items: { id: string; text: string }[], activeId: string): void {
+    this.states.clear();
+    for (const item of items) {
+      this.states.set(item.id, { state: this.createState(item.text), schema: this.schema });
+    }
+    const targetId = this.states.has(activeId) ? activeId : items[0].id;
+    this.currentId = targetId;
+    this.view.setState(this.states.get(targetId)!.state);
+  }
+
+  /** Ativa uma aba existente (ou cria seu estado), preservando histórico e cursor da anterior. */
+  activateTab(id: string, initialText = ""): void {
+    if (this.states.has(this.currentId)) {
+      this.states.set(this.currentId, { state: this.view.state, schema: this.schema });
+    }
+    let entry = this.states.get(id);
+    if (!entry) {
+      entry = { state: this.createState(initialText), schema: this.schema };
+      this.states.set(id, entry);
+    }
+    this.currentId = id;
+    this.view.setState(entry.state);
+    if (entry.schema !== this.schema) {
+      this.view.dispatch({ effects: this.language.reconfigure(sqlLanguage(this.schema)) });
+      this.states.set(id, { state: this.view.state, schema: this.schema });
+    }
+  }
+
+  removeTab(id: string): void {
+    this.states.delete(id);
+  }
+
   /** A seleção, se houver, ou o texto inteiro, com a posição de onde começa. */
   get target(): { sql: string; offset: number } {
     const { from, to, empty } = this.view.state.selection.main;
@@ -69,10 +129,32 @@ export class Editor {
   }
 
   suggest(schema: SchemaInfo): void {
+    this.schema = schema;
     this.view.dispatch({ effects: this.language.reconfigure(sqlLanguage(schema)) });
+    this.states.set(this.currentId, { state: this.view.state, schema });
   }
 
-  showError(range: { from: number; to: number } | null): void {
+  showError(range: { from: number; to: number } | null, tabId = this.currentId): void {
+    if (tabId !== this.currentId) {
+      const entry = this.states.get(tabId);
+      if (!entry) return;
+      const len = entry.state.doc.length;
+      const clamped =
+        range && len > 0
+          ? (() => {
+              let from = Math.min(range.from, len);
+              const to = Math.min(Math.max(range.to, from + 1), len);
+              if (from === to) from = to - 1;
+              return { from, to };
+            })()
+          : null;
+      this.states.set(tabId, {
+        state: entry.state.update({ effects: setError.of(clamped) }).state,
+        schema: entry.schema
+      });
+      return;
+    }
+
     const length = this.view.state.doc.length;
     if (!range || length === 0) return this.view.dispatch({ effects: setError.of(null) });
     let from = Math.min(range.from, length);

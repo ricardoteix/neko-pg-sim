@@ -288,7 +288,7 @@ test("funciona sem armazenamento, com aviso", async ({ page }) => {
 test("baixa o SQL do editor", async ({ page }) => {
   await openExample(page);
   await write(page, "SELECT 'ação';");
-  expect(await downloadFrom(page, /^Meu SQL/)).toEqual({ name: "meu-sql.sql", text: "SELECT 'ação';" });
+  expect(await downloadFrom(page, /^Meu SQL/)).toEqual({ name: "script-1.sql", text: "SELECT 'ação';" });
 });
 
 test("não envia nada do aluno pela rede", async ({ page }) => {
@@ -621,4 +621,82 @@ test("explica o SELECT passo a passo nas 7 etapas, com prévia, seleção e erro
   await stepButton.click();
   await ready(page);
   await expect(result(page)).toContainText("O passo a passo é para consultas SELECT");
+});
+
+test("gerencia várias abas de script .sql no mesmo banco, lembrando o resultado de cada aba", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Começar com um banco vazio/ }).click();
+  await ready(page);
+
+  const bar = page.getByRole("region", { name: "Scripts SQL" });
+
+  // Renomeia a 1ª aba e cria a tabela
+  await bar.getByRole("button", { name: "Renomear script-1.sql" }).click();
+  await bar.getByLabel("Nome do script").fill("01-tabelas");
+  await bar.getByLabel("Nome do script").press("Enter");
+  await expect(bar.getByRole("button", { name: "01-tabelas.sql", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await run(page, "CREATE TABLE nota (id SERIAL PRIMARY KEY, texto TEXT NOT NULL);");
+
+  // Abre um arquivo .sql local na 2ª aba e insere linhas
+  await bar.locator('input[type="file"]').setInputFiles({
+    name: "02-dados.sql",
+    mimeType: "text/plain",
+    buffer: Buffer.from("INSERT INTO nota (texto) VALUES ('Primeira'), ('Segunda');")
+  });
+  await expect(bar.getByRole("button", { name: "02-dados.sql", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Executar" }).click();
+  await ready(page);
+  await expect(result(page)).toContainText("2 linhas inseridas");
+
+  // Cria uma 3ª aba e consulta a tabela criada na 1ª e populada na 2ª
+  await bar.getByRole("button", { name: /Novo script/ }).click();
+  await expect(bar.getByRole("button", { name: "script-3.sql", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await run(page, "SELECT texto FROM nota ORDER BY id;");
+  await expect(result(page).getByRole("cell", { name: "Primeira" })).toBeVisible();
+
+  // Cada aba lembra o próprio código e o próprio painel Resultado
+  await bar.getByRole("button", { name: "02-dados.sql", exact: true }).click();
+  await expect(editor(page)).toContainText("INSERT INTO nota");
+  await expect(result(page)).toContainText("2 linhas inseridas");
+
+  await bar.getByRole("button", { name: "script-3.sql", exact: true }).click();
+  await expect(result(page).getByRole("cell", { name: "Segunda" })).toBeVisible();
+
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations).toEqual([]);
+
+  // Baixa a aba ativa com seu nome e todos os scripts reunidos
+  expect(await downloadFrom(page, /^Meu SQL/)).toEqual({
+    name: "script-3.sql",
+    text: "SELECT texto FROM nota ORDER BY id;"
+  });
+  const allScripts = await downloadFrom(page, /^Todos os scripts/);
+  expect(allScripts.name).toBe("banco-vazio-scripts.sql");
+  expect(allScripts.text).toContain("Script: 01-tabelas.sql");
+  expect(allScripts.text).toContain("Script: 02-dados.sql");
+  expect(allScripts.text).toContain("Script: script-3.sql");
+
+  // Aba vazia fecha sem perguntar; aba com código pede confirmação
+  await bar.getByRole("button", { name: /Novo script/ }).click();
+  await bar.getByRole("button", { name: "Fechar script-4.sql" }).click();
+  await expect(bar.getByRole("button", { name: "script-4.sql", exact: true })).toHaveCount(0);
+
+  await bar.getByRole("button", { name: "Fechar 02-dados.sql" }).click();
+  await dialog(page).getByRole("button", { name: "Cancelar" }).click();
+  await expect(bar.getByRole("button", { name: "02-dados.sql", exact: true })).toBeVisible();
+  await bar.getByRole("button", { name: "Fechar 02-dados.sql" }).click();
+  await dialog(page).getByRole("button", { name: "Fechar aba" }).click();
+  await expect(bar.getByRole("button", { name: "02-dados.sql", exact: true })).toHaveCount(0);
+
+  // Recarregar preserva todas as abas abertas e a aba ativa; Limpar banco mantém os scripts
+  await page.waitForTimeout(500);
+  await page.reload();
+  await ready(page);
+  await expect(bar.getByRole("button", { name: "01-tabelas.sql", exact: true })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "script-3.sql", exact: true })).toHaveAttribute("aria-pressed", "true");
+
+  await page.getByRole("button", { name: "Limpar banco" }).click();
+  await dialog(page).getByRole("button", { name: "Limpar banco" }).click();
+  await expect(bar.getByRole("button", { name: "01-tabelas.sql", exact: true })).toBeVisible();
+  await expect(editor(page)).toContainText("SELECT texto FROM nota");
 });

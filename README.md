@@ -4,6 +4,7 @@ Simulador de SQL no navegador para quem está começando. Abre modelos do [Neko 
 
 - **Três exemplos de aula** (Agenda, Marketplace e Logística), com minimundo, perguntas e dados.
 - **Banco vazio do zero**, para escrever seus próprios `CREATE TABLE` e `CREATE VIEW` e ver o diagrama lógico ganhar forma a cada comando.
+- **Vários scripts `.sql` abertos**, como no DBeaver ou pgAdmin: crie abas, carregue arquivos `.sql` do computador, renomeie e alterne entre elas mantendo o resultado de cada aba.
 - **Modelos do Neko Model**, lógicos ou conceituais, por arquivo `.nkm`, texto colado ou link.
 - **Dados fictícios** iguais para toda a turma: o mesmo modelo sempre gera as mesmas linhas.
 - **Erros explicados em português**, com o trecho marcado no editor.
@@ -24,7 +25,8 @@ O botão ☰ reúne o que não faz parte de cada consulta:
 | Baixar modelo (.nkm) | o código do modelo aberto (ou gerado das tabelas criadas do zero) |
 | Copiar link do modelo | um endereço que abre o mesmo modelo no simulador |
 | Abrir no Neko Model | mostra o modelo no Neko Model, em outra aba |
-| Meu SQL (editor) | o texto do editor |
+| Meu SQL (`<aba>.sql`) | o texto da aba de script ativa, com o nome dela |
+| Todos os scripts (`.sql`) | todas as abas abertas reunidas em um único arquivo `.sql` |
 | Criação + dados iniciais | as tabelas e os dados de quando o modelo foi aberto |
 | Só a criação / Só os dados iniciais | o mesmo, em arquivos separados |
 

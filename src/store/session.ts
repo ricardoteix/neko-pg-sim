@@ -2,7 +2,22 @@
 const PREFIX = "neko-pg-sim";
 const SESSION_KEY = `${PREFIX}:session`;
 const EDITOR_KEY = `${PREFIX}:editor`;
+const SCRIPTS_KEY = `${PREFIX}:scripts`;
 const LOCK = `${PREFIX}:db`;
+
+export const MAX_SCRIPTS = 12;
+export const MAX_SCRIPTS_BYTES = 256 * 1024;
+
+export interface ScriptItem {
+  id: string;
+  name: string;
+  text: string;
+}
+
+export interface SavedScripts {
+  activeId: string;
+  items: ScriptItem[];
+}
 
 export interface Session {
   /** Nome do banco no IndexedDB, ou null quando está só em memória. */
@@ -51,14 +66,76 @@ export function saveSession(session: Session): boolean {
   return write(SESSION_KEY, JSON.stringify(session));
 }
 
-export const saveEditor = (text: string): boolean => write(EDITOR_KEY, text);
-
-export function loadEditor(): string {
-  try {
-    return localStorage.getItem(EDITOR_KEY) ?? "";
-  } catch {
-    return "";
+/** Normaliza um nome de aba para terminar em `.sql` e não colidir com outras abas abertas. */
+export function normalizeScriptName(raw: string, existingNames: string[] = [], fallback = "script-1"): string {
+  const cleaned = raw
+    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/\.sql$/i, "")
+    .replace(/^[.\s-]+|[.\s-]+$/g, "")
+    .slice(0, 56);
+  const stem = cleaned || fallback.replace(/\.sql$/i, "");
+  const taken = new Set(existingNames.map((n) => n.toLowerCase()));
+  let candidate = `${stem}.sql`;
+  let suffix = 2;
+  while (taken.has(candidate.toLowerCase())) {
+    candidate = `${stem}-${suffix++}.sql`;
   }
+  return candidate;
+}
+
+export function nextScriptName(existingNames: string[]): string {
+  const taken = new Set(existingNames.map((n) => n.toLowerCase()));
+  let n = existingNames.length + 1;
+  while (taken.has(`script-${n}.sql`)) n++;
+  return `script-${n}.sql`;
+}
+
+export function scriptsByteLength(items: { text: string }[]): number {
+  const encoder = new TextEncoder();
+  return items.reduce((sum, item) => sum + encoder.encode(item.text).length, 0);
+}
+
+type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function saveScripts(scripts: SavedScripts, storage: StorageLike = localStorage): boolean {
+  try {
+    storage.setItem(SCRIPTS_KEY, JSON.stringify(scripts));
+    try {
+      storage.removeItem(EDITOR_KEY);
+    } catch {}
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Lê as abas salvas ou migra o texto único de versões anteriores para `script-1.sql`. */
+export function loadScripts(storage: Pick<Storage, "getItem"> = localStorage): SavedScripts {
+  try {
+    const parsed = JSON.parse(storage.getItem(SCRIPTS_KEY) ?? "null") as SavedScripts | null;
+    if (parsed && Array.isArray(parsed.items) && parsed.items.length > 0) {
+      const names: string[] = [];
+      const items: ScriptItem[] = [];
+      for (const raw of parsed.items.slice(0, MAX_SCRIPTS)) {
+        if (!raw || typeof raw.id !== "string" || !raw.id || typeof raw.text !== "string") continue;
+        const name = normalizeScriptName(typeof raw.name === "string" ? raw.name : "", names, `script-${items.length + 1}`);
+        names.push(name);
+        items.push({ id: raw.id, name, text: raw.text });
+      }
+      if (items.length > 0) {
+        const activeId = items.some((i) => i.id === parsed.activeId) ? parsed.activeId : items[0].id;
+        return { activeId, items };
+      }
+    }
+  } catch {}
+
+  let legacy = "";
+  try {
+    legacy = storage.getItem(EDITOR_KEY) ?? "";
+  } catch {}
+  return { activeId: "s1", items: [{ id: "s1", name: "script-1.sql", text: legacy }] };
 }
 
 function write(key: string, value: string): boolean {
